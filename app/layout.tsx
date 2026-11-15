@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 const siteUrl = "https://tejendradharikar.com.np";
-const title = "Tejendra Dharikar | Fullstack Developer (Next.js, Express, Prisma)";
+const title =
+  "Tejendra Dharikar | Fullstack Developer (Next.js, Express, Prisma)";
 const description =
   "Tejendra Dharikar is a fullstack developer specializing in TypeScript, Next.js, Express.js, Prisma, and PostgreSQL. Production experience building a freelance client site and shipping features on a live product at SkillPrompt. Open to remote roles.";
 
@@ -22,6 +23,12 @@ export const metadata: Metadata = {
     "Dharikar",
     "Fullstack Developer",
     "Next.js Developer",
+    "JavaScript",
+    "MySQL",
+    "Frontend Developer",
+    "Backend Developer",
+    "Software Developer",
+    "web Developer",
     "Express.js",
     "Prisma ORM",
     "TypeScript",
@@ -65,6 +72,8 @@ const personJsonLd = {
   sameAs: [
     "https://github.com/TejendraDharikar",
     "https://www.linkedin.com/in/tejendra-dharikar/",
+    "https://x.com/TejendraDharikr",
+    "https://www.instagram.com/tejendradharikar/",
   ],
   worksFor: {
     "@type": "Organization",
@@ -76,8 +85,11 @@ const personJsonLd = {
   },
   knowsAbout: [
     "TypeScript",
+    "JavaScript",
     "Next.js",
-    "React",
+    "React.js",
+    "node.js",
+    "TailwindCSS",
     "Express.js",
     "Prisma ORM",
     "PostgreSQL",
@@ -86,7 +98,11 @@ const personJsonLd = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en">
       <body className="scroll-smooth">

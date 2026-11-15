@@ -16,7 +16,9 @@ import {
   FaEnvelope,
   FaExternalLinkAlt,
   FaFileDownload,
+  FaInstagram,
 } from "react-icons/fa";
+import { FaXTwitter } from "react-icons/fa6";
 import {
   FiArrowUp,
   FiArrowUpRight,
@@ -1390,6 +1392,28 @@ export default function Home() {
               className="p-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] backdrop-blur-md hover:border-[var(--accent-3)] hover:text-[var(--accent-3)] transition-colors"
             >
               <FaLinkedin size={20} />
+            </motion.a>
+            <motion.a
+              variants={fadeInUp}
+              whileHover={{ y: -3 }}
+              href="https://x.com/TejendraDharikr"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="X (Twitter)"
+              className="p-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] backdrop-blur-md hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+            >
+              <FaXTwitter size={20} />
+            </motion.a>
+            <motion.a
+              variants={fadeInUp}
+              whileHover={{ y: -3 }}
+              href="https://www.instagram.com/tejendradharikar/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Instagram"
+              className="p-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] backdrop-blur-md hover:border-[var(--accent-2)] hover:text-[var(--accent-2)] transition-colors"
+            >
+              <FaInstagram size={20} />
             </motion.a>
           </motion.div>
         </div>
