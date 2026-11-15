@@ -840,11 +840,14 @@ export default function Home() {
               ease: [0.22, 1, 0.36, 1],
             }}
             className="text-6xl md:text-8xl leading-[0.95] mb-8 text-left"
-            style={{ fontFamily: "var(--font-display)" }}
           >
-            BUILDING THINGS
-            <br />
-            THAT{" "}
+            <span className="block text-base md:text-lg tracking-[0.2em] uppercase text-[var(--text-secondary)] mb-4 font-body">
+              Tejendra Dharikar
+            </span>
+            <span style={{ fontFamily: "var(--font-display)" }}>
+              BUILDING THINGS
+              <br />
+              THAT{" "}
             <span
               className="bg-clip-text text-transparent animate-gradient-shift"
               style={{
@@ -853,6 +856,7 @@ export default function Home() {
               }}
             >
               HOLD TOGETHER
+            </span>
             </span>
           </motion.h1>
 
