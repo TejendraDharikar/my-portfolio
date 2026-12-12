@@ -1,35 +1,52 @@
 "use client";
 
 import {
+  animate,
   AnimatePresence,
   motion,
+  MotionConfig,
+  MotionValue,
   useMotionValue,
+  useMotionValueEvent,
+  useInView,
+  useReducedMotion,
   useScroll,
   useSpring,
+  useTransform,
+  useVelocity,
   Variants,
 } from "framer-motion";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   FaGithub,
   FaGraduationCap,
   FaLinkedin,
-  FaEnvelope,
-  FaExternalLinkAlt,
   FaFileDownload,
   FaInstagram,
 } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
 import {
+  FiArrowDown,
   FiArrowUp,
   FiArrowUpRight,
   FiBookOpen,
   FiBox,
   FiBriefcase,
-  FiChevronDown,
+  FiCheck,
+  FiCopy,
   FiCloud,
   FiCode,
+  FiDatabase,
+  FiLayout,
   FiMenu,
   FiMoon,
+  FiSend,
   FiServer,
   FiSun,
   FiX,
@@ -55,32 +72,60 @@ import {
   SiZod,
 } from "react-icons/si";
 import type { IconType } from "react-icons";
-import { Bebas_Neue, Inter } from "next/font/google";
+import { DM_Sans, Instrument_Serif } from "next/font/google";
 
-const display = Bebas_Neue({
+const display = Instrument_Serif({
   subsets: ["latin"],
   weight: "400",
+  style: ["normal", "italic"],
   variable: "--font-display",
 });
-const body = Inter({ subsets: ["latin"], variable: "--font-body" });
+const body = DM_Sans({ subsets: ["latin"], variable: "--font-body" });
 
 /* ---------- Motion variants ---------- */
 const fadeInUp: Variants = {
-  hidden: { opacity: 0, y: 30 },
+  hidden: {
+    opacity: 0,
+    y: 40,
+    rotateX: -45,
+    filter: "blur(6px)",
+    transformPerspective: 900,
+  },
   visible: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.6, ease: [0.22, 1, 0.36, 1] },
+    rotateX: 0,
+    filter: "blur(0px)",
+    transformPerspective: 900,
+    transition: { duration: 0.85, ease: [0.22, 1, 0.36, 1] },
+  },
+};
+
+const flipCell: Variants = {
+  hidden: { opacity: 0, rotateY: -80, transformPerspective: 800 },
+  visible: {
+    opacity: 1,
+    rotateY: 0,
+    transformPerspective: 800,
+    transition: { duration: 0.9, ease: [0.22, 1, 0.36, 1] },
   },
 };
 
 const riseIn: Variants = {
-  hidden: { opacity: 0, y: 40, scale: 0.98 },
+  hidden: {
+    opacity: 0,
+    y: 50,
+    scale: 0.96,
+    rotateX: -12,
+    transformPerspective: 1000,
+  },
   visible: {
     opacity: 1,
     y: 0,
     scale: 1,
-    transition: { duration: 0.6, ease: [0.22, 1, 0.36, 1] },
+    rotateX: 0,
+    transformPerspective: 1000,
+    transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] },
   },
 };
 
@@ -122,21 +167,31 @@ function useScrollSpy(ids: string[]) {
   const [active, setActive] = useState(ids[0]);
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) setActive(entry.target.id);
-        });
-      },
-      { rootMargin: "-40% 0px -55% 0px", threshold: 0 },
-    );
-
-    ids.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    });
-
-    return () => observer.disconnect();
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const line = window.innerHeight * 0.4;
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      let current = ids[0];
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= line) current = id;
+      }
+      if (atBottom) current = ids[ids.length - 1];
+      setActive((prev) => (prev === current ? prev : current));
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, [ids]);
 
   return active;
@@ -156,6 +211,23 @@ function useScrolled(threshold = 16) {
   return scrolled;
 }
 
+/* ---------- Normalized (-0.5..0.5) pointer position, for 3D parallax layers ---------- */
+function useParallax() {
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+
+  useEffect(() => {
+    const handleMove = (e: MouseEvent) => {
+      mx.set(e.clientX / window.innerWidth - 0.5);
+      my.set(e.clientY / window.innerHeight - 0.5);
+    };
+    window.addEventListener("mousemove", handleMove);
+    return () => window.removeEventListener("mousemove", handleMove);
+  }, [mx, my]);
+
+  return { mx, my };
+}
+
 /* ---------- Scroll progress bar ---------- */
 function ScrollProgressBar() {
   const { scrollYProgress } = useScroll();
@@ -167,62 +239,310 @@ function ScrollProgressBar() {
 
   return (
     <motion.div
-      className="fixed top-0 left-0 right-0 h-[3px] origin-left z-[60]"
-      style={{
-        scaleX,
-        background:
-          "linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3))",
-      }}
+      className="fixed top-0 left-0 right-0 h-[2px] origin-left z-[60] bg-[var(--accent)]"
+      style={{ scaleX }}
     />
   );
 }
 
-/* ---------- Ambient background: grid + drifting gradient glows ---------- */
-function BackgroundAtmosphere({ theme }: { theme: "dark" | "light" }) {
-  const glowA =
-    theme === "dark" ? "rgba(129,140,248,0.26)" : "rgba(79,70,229,0.13)";
-  const glowB =
-    theme === "dark" ? "rgba(99,102,241,0.24)" : "rgba(67,56,202,0.12)";
-  const glowC =
-    theme === "dark" ? "rgba(67,56,202,0.22)" : "rgba(55,48,163,0.1)";
+const navLabels: Record<string, string> = {
+  me: "Intro",
+  skills: "Skills",
+  experience: "Experience",
+  projects: "Work",
+  contact: "Contact",
+};
+
+
+/* ---------- Shaped edge that paints the next section's color up into the current one ---------- */
+type DividerVariant = "waves" | "peaks" | "curve" | "mountains";
+
+type DividerLayer = { edge: string; x0: number; x1: number; opacity: number; drift?: number };
+
+function ridgeLayer(points: [number, number][], opacity: number): DividerLayer {
+  return {
+    edge: `M${points.map(([x, y]) => `${x},${y}`).join(" L")}`,
+    x0: points[0][0],
+    x1: points[points.length - 1][0],
+    opacity,
+  };
+}
+
+const dividerLayers: Record<DividerVariant, DividerLayer[]> = {
+  waves: [
+    { edge: "M-200,70 C40,30 240,110 480,70 C720,30 920,110 1160,70 C1400,30 1600,110 1840,70", x0: -200, x1: 1840, opacity: 0.35, drift: 120 },
+    { edge: "M0,100 C240,70 480,128 720,96 C960,64 1200,124 1440,92", x0: 0, x1: 1440, opacity: 1 },
+  ],
+  peaks: [
+    ridgeLayer([[0, 95], [110, 50], [210, 92], [330, 35], [450, 88], [560, 55], [690, 100], [800, 40], [930, 92], [1050, 30], [1180, 86], [1300, 52], [1440, 80]], 0.35),
+    ridgeLayer([[0, 118], [140, 82], [260, 116], [400, 74], [540, 114], [680, 86], [820, 120], [960, 76], [1100, 116], [1240, 84], [1380, 118], [1440, 100]], 1),
+  ],
+  curve: [
+    { edge: "M0,80 Q720,-20 1440,80", x0: 0, x1: 1440, opacity: 0.35 },
+    { edge: "M0,110 Q720,30 1440,110", x0: 0, x1: 1440, opacity: 1 },
+  ],
+  mountains: [
+    ridgeLayer([[0, 100], [160, 45], [300, 92], [470, 25], [640, 88], [800, 40], [960, 96], [1130, 20], [1290, 82], [1440, 50]], 0.35),
+    ridgeLayer([[0, 122], [130, 84], [260, 116], [420, 70], [580, 114], [730, 80], [900, 120], [1060, 74], [1220, 114], [1340, 88], [1440, 106]], 1),
+  ],
+};
+
+function ShapeDivider({
+  variant,
+  fill,
+}: {
+  variant: DividerVariant;
+  fill: string;
+}) {
+  const layers = dividerLayers[variant];
 
   return (
-    <div className="fixed inset-0 -z-20 overflow-hidden pointer-events-none">
-      <div
-        className="absolute inset-0 opacity-50"
-        style={{
-          backgroundSize: "44px 44px",
-          backgroundImage:
-            "linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px)",
-          maskImage:
-            "radial-gradient(ellipse 80% 60% at 50% 0%, black 40%, transparent 100%)",
-        }}
-      />
-      <motion.div
-        className="absolute -top-40 -left-40 w-[620px] h-[620px] rounded-full blur-[120px]"
-        style={{ background: glowA }}
-        animate={{ x: [0, 60, -20, 0], y: [0, 40, -30, 0] }}
-        transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute top-1/4 -right-48 w-[640px] h-[640px] rounded-full blur-[130px]"
-        style={{ background: glowB }}
-        animate={{ x: [0, -40, 30, 0], y: [0, -30, 20, 0] }}
-        transition={{ duration: 26, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute bottom-0 left-1/4 w-[560px] h-[560px] rounded-full blur-[110px]"
-        style={{ background: glowC }}
-        animate={{ x: [0, 30, -30, 0], y: [0, -20, 20, 0] }}
-        transition={{ duration: 30, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute top-2/3 left-1/2 w-[480px] h-[480px] rounded-full blur-[120px]"
-        style={{ background: glowA }}
-        animate={{ x: [0, -30, 20, 0], y: [0, 20, -25, 0] }}
-        transition={{ duration: 24, repeat: Infinity, ease: "easeInOut" }}
-      />
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-16 sm:h-24 md:h-32 overflow-hidden"
+    >
+      <svg
+        viewBox="0 0 1440 140"
+        preserveAspectRatio="none"
+        className="absolute inset-0 h-full w-full"
+      >
+        {layers.map((layer, i) => {
+          const d = `${layer.edge} L${layer.x1},140 L${layer.x0},140 Z`;
+          return layer.drift ? (
+            <motion.path
+              key={i}
+              d={d}
+              style={{ fill, opacity: layer.opacity }}
+              animate={{ x: [0, layer.drift, 0] }}
+              transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
+            />
+          ) : (
+            <path key={i} d={d} style={{ fill, opacity: layer.opacity }} />
+          );
+        })}
+      </svg>
     </div>
+  );
+}
+
+
+
+/* ---------- Flat, poster-style Himalaya ridges with snow caps, drifting on scroll and cursor ---------- */
+type Pt = [number, number];
+
+function snowCap(peak: Pt, left: Pt, right: Pt, t = 0.3) {
+  const lerp = (a: Pt, b: Pt, k: number): Pt => [
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+  ];
+  const a = lerp(peak, left, t);
+  const b = lerp(peak, right, t);
+  const j1 = lerp(b, a, 0.25);
+  const j2 = lerp(b, a, 0.5);
+  const j3 = lerp(b, a, 0.75);
+  return `M${a[0]},${a[1]} L${peak[0]},${peak[1]} L${b[0]},${b[1]} L${j1[0]},${j1[1] - 9} L${j2[0]},${j2[1] + 4} L${j3[0]},${j3[1] - 7} Z`;
+}
+
+const FAR_RIDGE: Pt[] = [
+  [-80, 215], [60, 150], [170, 190], [330, 105], [480, 175], [600, 120], [720, 150], [880, 30], [1030, 150], [1150, 80], [1290, 165], [1420, 70], [1520, 180],
+];
+const MID_RIDGE: Pt[] = [
+  [-80, 240], [80, 175], [220, 228], [390, 150], [540, 222], [680, 168], [830, 236], [990, 158], [1140, 228], [1280, 172], [1520, 230],
+];
+const FRONT_RIDGE: Pt[] = [
+  [0, 288], [140, 258], [300, 284], [470, 248], [640, 280], [820, 252], [1000, 286], [1170, 255], [1320, 280], [1440, 262],
+];
+
+function ridgeFill(points: Pt[]) {
+  return `M${points[0][0]},320 ${points.map(([x, y]) => `L${x},${y}`).join(" ")} L${points[points.length - 1][0]},320 Z`;
+}
+
+function HeroSun() {
+  const { scrollY } = useScroll();
+  const y = useTransform(scrollY, [0, 800], [0, 180]);
+  return (
+    <motion.div
+      aria-hidden
+      className="pointer-events-none absolute z-0 right-[-10%] sm:right-[4%] bottom-[4%] sm:bottom-[18%] w-[48vw] sm:w-[min(34vw,440px)] aspect-square"
+      style={{ y }}
+    >
+      <motion.div
+        className="w-full h-full rounded-full"
+        style={{ background: "var(--sun)" }}
+        initial={{ y: 260, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ delay: INTRO_DELAY + 0.15, duration: 2.2, ease: [0.22, 1, 0.36, 1] }}
+      />
+    </motion.div>
+  );
+}
+
+function HeroMountains({
+  mx,
+  nextBg,
+}: {
+  mx: MotionValue<number>;
+  nextBg: string;
+}) {
+  const { scrollY } = useScroll();
+  const farY = useTransform(scrollY, [0, 800], [0, 120]);
+  const midY = useTransform(scrollY, [0, 800], [0, 60]);
+  const farX = useSpring(useTransform(mx, (v) => v * -40), { stiffness: 40, damping: 20 });
+  const midX = useSpring(useTransform(mx, (v) => v * -20), { stiffness: 40, damping: 20 });
+
+  const farPeaks = FAR_RIDGE.map((p, i) => ({ p, i })).filter(
+    ({ p, i }) => i > 0 && i < FAR_RIDGE.length - 1 && p[1] < 110,
+  );
+  const midPeaks = MID_RIDGE.map((p, i) => ({ p, i })).filter(
+    ({ p, i }) => i > 0 && i < MID_RIDGE.length - 1 && p[1] < 160,
+  );
+
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-[190px] sm:h-[250px] lg:h-[300px]"
+    >
+      <svg
+        viewBox="0 0 1440 320"
+        preserveAspectRatio="none"
+        className="absolute inset-0 h-full w-full overflow-visible"
+      >
+        <motion.g style={{ x: farX, y: farY }}>
+          <path d={ridgeFill(FAR_RIDGE)} style={{ fill: "var(--mtn-far)" }} />
+          {farPeaks.map(({ p, i }) => (
+            <path
+              key={i}
+              d={snowCap(p, FAR_RIDGE[i - 1], FAR_RIDGE[i + 1])}
+              style={{ fill: "var(--snow)" }}
+            />
+          ))}
+        </motion.g>
+
+        <motion.g style={{ x: midX, y: midY }}>
+          <path d={ridgeFill(MID_RIDGE)} style={{ fill: "var(--mtn-mid)" }} />
+          {midPeaks.map(({ p, i }) => (
+            <path
+              key={i}
+              d={snowCap(p, MID_RIDGE[i - 1], MID_RIDGE[i + 1], 0.22)}
+              style={{ fill: "var(--snow)", opacity: 0.9 }}
+            />
+          ))}
+        </motion.g>
+
+        <path d={ridgeFill(FRONT_RIDGE)} style={{ fill: nextBg }} />
+      </svg>
+    </div>
+  );
+}
+
+/* ---------- Headline whose letters flip up in 3D one by one and hop on hover ---------- */
+function SplitText3D({
+  text,
+  delay = 0,
+  className = "",
+}: {
+  text: string;
+  delay?: number;
+  className?: string;
+}) {
+  const words = text.split(" ");
+  let charIndex = 0;
+
+  return (
+    <span className={className}>
+      {words.map((word, w) => (
+        <Fragment key={w}>
+          {w > 0 && " "}
+          <span
+            className="inline-block whitespace-nowrap"
+            style={{ perspective: 600 }}
+          >
+            {word.split("").map((char) => {
+              const i = charIndex++;
+              return (
+                <motion.span
+                  key={i}
+                  className="inline-block will-change-transform"
+                  style={{ transformOrigin: "50% 100%" }}
+                  initial={{ opacity: 0, rotateX: -95, y: 50 }}
+                  animate={{ opacity: 1, rotateX: 0, y: 0 }}
+                  transition={{
+                    delay: delay + i * 0.03,
+                    duration: 0.9,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  whileHover={{
+                    y: -10,
+                    rotate: -6,
+                    transition: { type: "spring", stiffness: 400, damping: 12 },
+                  }}
+                >
+                  {char}
+                </motion.span>
+              );
+            })}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/* ---------- Spinning circular seal that tilts toward the cursor ---------- */
+function RotatingSeal({
+  mx,
+  my,
+}: {
+  mx: MotionValue<number>;
+  my: MotionValue<number>;
+}) {
+  const rotateX = useSpring(useTransform(my, [-0.5, 0.5], [22, -22]), {
+    stiffness: 80,
+    damping: 18,
+  });
+  const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-22, 22]), {
+    stiffness: 80,
+    damping: 18,
+  });
+
+  return (
+    <motion.div
+      className="relative w-40 h-40 xl:w-44 xl:h-44"
+      style={{ rotateX, rotateY, transformPerspective: 600 }}
+      initial={{ scale: 0, rotate: -120 }}
+      animate={{ scale: 1, rotate: 0 }}
+      transition={{ delay: INTRO_DELAY + 1.3, type: "spring", stiffness: 110, damping: 14 }}
+    >
+      <motion.svg
+        viewBox="0 0 200 200"
+        className="absolute inset-0 w-full h-full"
+        animate={{ rotate: 360 }}
+        transition={{ duration: 24, repeat: Infinity, ease: "linear" }}
+      >
+        <defs>
+          <path
+            id="seal-circle"
+            d="M100,100 m-76,0 a76,76 0 1,1 152,0 a76,76 0 1,1 -152,0"
+          />
+        </defs>
+        <text
+          style={{
+            fill: "var(--text)",
+            fontSize: 14,
+            letterSpacing: 3.4,
+            textTransform: "uppercase",
+            fontFamily: "var(--font-body)",
+          }}
+        >
+          <textPath href="#seal-circle">
+            Fullstack dev · Nepal · Open to work ·
+          </textPath>
+        </text>
+      </motion.svg>
+      <span className="absolute inset-[31%] rounded-full grid place-items-center bg-[var(--accent)] text-white text-xl transition-transform duration-300 group-hover:scale-110">
+        <FiArrowDown />
+      </span>
+    </motion.div>
   );
 }
 
@@ -230,7 +550,7 @@ function BackgroundAtmosphere({ theme }: { theme: "dark" | "light" }) {
 function NoiseOverlay() {
   return (
     <svg
-      className="pointer-events-none fixed inset-0 -z-10 h-full w-full opacity-[0.04] mix-blend-overlay"
+      className="pointer-events-none fixed inset-0 z-[2] h-full w-full opacity-[0.07] mix-blend-overlay"
       aria-hidden
     >
       <filter id="noise">
@@ -246,39 +566,9 @@ function NoiseOverlay() {
   );
 }
 
-/* ---------- Soft cursor glow that follows the pointer ---------- */
-function CursorGlow() {
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const sx = useSpring(x, { damping: 25, stiffness: 200 });
-  const sy = useSpring(y, { damping: 25, stiffness: 200 });
 
-  useEffect(() => {
-    const move = (e: MouseEvent) => {
-      x.set(e.clientX);
-      y.set(e.clientY);
-    };
-    window.addEventListener("mousemove", move);
-    return () => window.removeEventListener("mousemove", move);
-  }, [x, y]);
 
-  return (
-    <motion.div
-      className="pointer-events-none fixed top-0 left-0 -z-10 hidden md:block"
-      style={{
-        x: sx,
-        y: sy,
-        translateX: "-50%",
-        translateY: "-50%",
-        width: 340,
-        height: 340,
-        background:
-          "radial-gradient(circle, var(--accent-soft) 0%, var(--accent-2-soft) 45%, transparent 72%)",
-        borderRadius: "50%",
-      }}
-    />
-  );
-}
+
 
 /* ---------- Magnetic hover wrapper for primary CTAs ---------- */
 type MagneticProps = React.ComponentPropsWithoutRef<typeof motion.a> & {
@@ -296,6 +586,8 @@ function Magnetic({
   const y = useMotionValue(0);
   const sx = useSpring(x, { stiffness: 200, damping: 15, mass: 0.2 });
   const sy = useSpring(y, { stiffness: 200, damping: 15, mass: 0.2 });
+  const rotateX = useTransform(sy, [-strength, strength], [10, -10]);
+  const rotateY = useTransform(sx, [-strength, strength], [-10, 10]);
 
   const handleMove = (e: React.MouseEvent<HTMLAnchorElement>) => {
     const rect = ref.current?.getBoundingClientRect();
@@ -314,7 +606,7 @@ function Magnetic({
       ref={ref}
       onMouseMove={handleMove}
       onMouseLeave={handleLeave}
-      style={{ x: sx, y: sy }}
+      style={{ x: sx, y: sy, rotateX, rotateY, transformPerspective: 400 }}
       className={className}
       {...rest}
     >
@@ -338,48 +630,40 @@ function SpotlightCard({
   style,
   ...rest
 }: SpotlightCardProps) {
+  const rotateX = useMotionValue(0);
+  const rotateY = useMotionValue(0);
+  const tiltX = useSpring(rotateX, { stiffness: 160, damping: 16, mass: 0.4 });
+  const tiltY = useSpring(rotateY, { stiffness: 160, damping: 16, mass: 0.4 });
+
   const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
     e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+    rotateY.set(((e.clientX - rect.left) / rect.width - 0.5) * 10);
+    rotateX.set(((e.clientY - rect.top) / rect.height - 0.5) * -10);
+  };
+
+  const handleLeave = () => {
+    rotateX.set(0);
+    rotateY.set(0);
   };
 
   return (
     <motion.div
       onMouseMove={handleMove}
+      onMouseLeave={handleLeave}
       className={`spotlight-card ${className}`}
-      style={{ ...style, ["--accent-soft" as never]: `var(--${tint}-soft)` }}
+      style={{
+        ...style,
+        ["--accent-soft" as never]: `var(--${tint}-soft)`,
+        rotateX: tiltX,
+        rotateY: tiltY,
+        transformPerspective: 900,
+      }}
       {...rest}
     >
       <div className="relative z-10 h-full">{children}</div>
     </motion.div>
-  );
-}
-
-/* ---------- Thin gradient ring wrapper for premium card borders ---------- */
-const tintGradient: Record<AccentTint, string> = {
-  accent: "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)",
-  "accent-2":
-    "linear-gradient(135deg, var(--accent-2) 0%, var(--accent-3) 100%)",
-  "accent-3": "linear-gradient(135deg, var(--accent-3) 0%, var(--accent) 100%)",
-};
-
-function GradientBorder({
-  children,
-  tint = "accent",
-  className = "",
-}: {
-  children: React.ReactNode;
-  tint?: AccentTint;
-  className?: string;
-}) {
-  return (
-    <div
-      className={`rounded-2xl p-[1.5px] opacity-80 hover:opacity-100 transition-opacity duration-300 ${className}`}
-      style={{ backgroundImage: tintGradient[tint] }}
-    >
-      {children}
-    </div>
   );
 }
 
@@ -392,19 +676,19 @@ function TechMarquee({
   const loop = [...items, ...items];
   return (
     <div
-      className="relative mt-14 overflow-hidden"
+      className="relative mt-12 md:mt-14 overflow-hidden"
       style={{
         maskImage:
-          "linear-gradient(to right, transparent, black 10%, black 90%, transparent)",
+          "linear-gradient(to right, transparent, black 8%, black 92%, transparent)",
       }}
     >
-      <div className="flex w-max gap-10 animate-marquee">
+      <div className="flex w-max gap-12 animate-marquee">
         {loop.map((t, i) => (
           <div
             key={`${t.name}-${i}`}
-            className="flex items-center gap-2 whitespace-nowrap text-sm text-[var(--text-muted)]"
+            className="flex items-center gap-2.5 whitespace-nowrap text-sm text-[var(--text-muted)]"
           >
-            <t.icon style={{ color: t.color }} size={18} />
+            <t.icon size={16} />
             {t.name}
           </div>
         ))}
@@ -413,28 +697,2196 @@ function TechMarquee({
   );
 }
 
-/* ---------- Tech pill whose icon/background colors swap on hover ---------- */
-function TechChip({
-  name,
-  icon: Icon,
-  color,
-  fill,
-  className = "",
+/* ---------- Breakpoints shared by a scroll-stack card and its progress dot ---------- */
+function stackBreakpoints<T>(
+  index: number,
+  total: number,
+  atRest: T,
+  entering: T,
+  exiting: T,
+) {
+  const step = 1 / total;
+  const half = step * 0.12;
+  const start = index * step;
+  const end = (index + 1) * step;
+  const isFirst = index === 0;
+  const isLast = index === total - 1;
+
+  if (isFirst) {
+    return {
+      input: [0, end - half, end + half],
+      output: [atRest, atRest, exiting],
+    };
+  }
+  if (isLast) {
+    return {
+      input: [start - half, start + half, 1],
+      output: [entering, atRest, atRest],
+    };
+  }
+  return {
+    input: [start - half, start + half, end - half, end + half],
+    output: [entering, atRest, atRest, exiting],
+  };
+}
+
+/* ---------- Deck behaviour: cards sit in a pile; scrolling throws the top card away to reveal the next ---------- */
+const DECK_WINDOW = 0.12;
+
+const easeInOutCubic = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+function deckPosition(p: number, total: number) {
+  let position = 0;
+  for (let k = 0; k < total - 1; k++) {
+    const center = (k + 1) / total;
+    const t = (p - (center - DECK_WINDOW)) / (2 * DECK_WINDOW);
+    position += easeInOutCubic(Math.min(1, Math.max(0, t)));
+  }
+  return position;
+}
+
+type DeckPose = {
+  y: number;
+  scale: number;
+  rotateX: number;
+  rotate: number;
+  opacity: number;
+  brightness: number;
+  blur: number;
+};
+
+function deckPose(p: number, index: number, total: number): DeckPose {
+  const rel = index - deckPosition(p, total);
+  if (rel >= 0) {
+    const depth = Math.min(rel, 2.5);
+    return {
+      y: depth * 18,
+      scale: 1 - depth * 0.05,
+      rotateX: 0,
+      rotate: 0,
+      opacity: rel > 2.4 ? 0 : 1,
+      brightness: 1 - depth * 0.2,
+      blur: 0,
+    };
+  }
+  const t = Math.min(1, -rel);
+  return {
+    y: -t * 720,
+    scale: 1 + t * 0.04,
+    rotateX: t * 30,
+    rotate: -t * 8,
+    opacity: t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45,
+    brightness: 1 + t * 0.1,
+    blur: t * 3,
+  };
+}
+
+/* ---------- One card in the Skills deck: a paper card with a bold color panel ---------- */
+const PAPER = "#f4eee3";
+const INK = "#17130f";
+
+/* Slowly turning rings on the color panel — dashed differently per category */
+function PanelRings({ index, color }: { index: number; color: string }) {
+  const dashes = ["0", "2 10", "18 8"][index % 3];
+  return (
+    <motion.svg
+      aria-hidden
+      viewBox="0 0 200 200"
+      className="absolute -right-16 -top-16 w-56 h-56 md:w-80 md:h-80"
+      animate={{ rotate: index % 2 ? -360 : 360 }}
+      transition={{ duration: 70, repeat: Infinity, ease: "linear" }}
+    >
+      {[30, 50, 70, 90].map((r, i) => (
+        <circle
+          key={r}
+          cx="100"
+          cy="100"
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={i === 1 ? 1.6 : 1}
+          strokeDasharray={dashes}
+          strokeLinecap="round"
+          opacity={0.32 - i * 0.05}
+        />
+      ))}
+      <circle cx="100" cy="10" r="4" fill={color} opacity="0.6" />
+    </motion.svg>
+  );
+}
+
+function SkillStackCard({
+  skill,
+  next,
+  index,
+  total,
+  scrollYProgress,
 }: {
-  name: string;
-  icon: IconType;
-  color: string;
-  fill?: string;
-  className?: string;
+  skill: SkillCategory;
+  next?: SkillCategory;
+  index: number;
+  total: number;
+  scrollYProgress: MotionValue<number>;
 }) {
+  const pose = (p: number) => deckPose(p, index, total);
+  const y = useTransform(scrollYProgress, (p) => pose(p).y);
+  const scale = useTransform(scrollYProgress, (p) => pose(p).scale);
+  const rotateX = useTransform(scrollYProgress, (p) => pose(p).rotateX);
+  const rotate = useTransform(scrollYProgress, (p) => pose(p).rotate);
+  const opacity = useTransform(scrollYProgress, (p) => pose(p).opacity);
+  const filter = useTransform(scrollYProgress, (p) => {
+    const { brightness, blur } = pose(p);
+    return `brightness(${brightness.toFixed(3)}) blur(${blur.toFixed(1)}px)`;
+  });
+  const CategoryIcon = skill.icon;
+
+  return (
+    <motion.div
+      className="absolute inset-0"
+      style={{
+        y,
+        scale,
+        rotateX,
+        rotate,
+        opacity,
+        filter,
+        originY: 1,
+        transformPerspective: 1400,
+        zIndex: total - index,
+      }}
+    >
+      <SpotlightCard
+        tint={skill.tint}
+        className="h-full rounded-[28px] overflow-hidden"
+        style={{
+          backgroundColor: PAPER,
+          color: INK,
+          backgroundImage:
+            "radial-gradient(120% 80% at 100% 0%, rgba(255,255,255,0.7), transparent 55%), radial-gradient(90% 70% at 60% 100%, rgba(150,105,50,0.10), transparent 70%)",
+          boxShadow:
+            "0 40px 80px -34px rgba(0,0,0,0.75), 0 2px 6px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.8)",
+        }}
+      >
+        <div className="h-full flex flex-col md:flex-row">
+          <div
+            className="relative md:w-[42%] shrink-0 p-6 md:p-10 flex flex-col overflow-hidden rounded-[22px] m-2"
+            style={{
+              backgroundColor: skill.color.bg,
+              color: skill.color.fg,
+              backgroundImage:
+                "radial-gradient(120% 90% at 0% 0%, rgba(255,255,255,0.16), transparent 55%), radial-gradient(100% 80% at 100% 100%, rgba(0,0,0,0.22), transparent 60%)",
+            }}
+          >
+            <PanelRings index={index} color={skill.color.fg} />
+            <span
+              aria-hidden
+              className="absolute -right-2 -bottom-16 md:-bottom-24 leading-none text-[180px] md:text-[300px] italic opacity-[0.14] select-none"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              {String(index + 1).padStart(2, "0")}
+            </span>
+            <div className="relative flex items-center justify-between">
+              <span className="text-xs md:text-sm tracking-[0.2em] uppercase opacity-80">
+                No. {String(index + 1).padStart(2, "0")}
+              </span>
+              <motion.span
+                className="grid place-items-center w-10 h-10 md:w-12 md:h-12 rounded-full"
+                style={{ backgroundColor: `${skill.color.fg}22`, border: `1px solid ${skill.color.fg}44` }}
+                animate={{ rotateY: [0, 180, 360] }}
+                transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", repeatDelay: 2 }}
+              >
+                <CategoryIcon size={18} />
+              </motion.span>
+            </div>
+            <div className="relative mt-5 md:mt-auto">
+              <h3
+                className="text-[2.6rem] md:text-6xl lg:text-[4.2rem] leading-[0.95] tracking-[-0.01em]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {skill.title}
+              </h3>
+              <p className="mt-3 md:mt-4 text-sm md:text-base opacity-85 max-w-xs leading-relaxed">
+                {skill.description}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 px-4 pb-4 pt-2 md:p-9 md:pl-7 flex flex-col">
+            <div className="hidden md:flex items-baseline justify-between mb-4">
+              <p className="text-2xl italic" style={{ fontFamily: "var(--font-display)" }}>
+                The toolkit
+              </p>
+              <p className="text-xs uppercase tracking-[0.2em] text-[#7a7066]">
+                {skill.items.length} tools
+              </p>
+            </div>
+            <ul className="grid grid-cols-2 lg:grid-cols-3 gap-2 md:gap-3" style={{ perspective: 800 }}>
+              {skill.items.map((item) => {
+                const brand = item.color.startsWith("var(") ? INK : item.color;
+                return (
+                  <motion.li
+                    key={item.name}
+                    whileHover={{ y: -6, rotateX: 10, rotateY: -10, scale: 1.04 }}
+                    transition={{ type: "spring", stiffness: 300, damping: 18 }}
+                    className="group/tool relative flex items-center gap-2.5 md:gap-3 rounded-2xl border border-[#17130f]/10 bg-white/55 p-2.5 md:p-3 [@media(min-height:820px)]:lg:flex-col [@media(min-height:820px)]:lg:items-start [@media(min-height:820px)]:lg:p-4 hover:bg-white hover:shadow-[0_18px_30px_-18px_rgba(0,0,0,0.45)] transition-colors"
+                  >
+                    <span
+                      className="grid place-items-center w-8 h-8 md:w-10 md:h-10 rounded-xl shrink-0 transition-transform duration-300 group-hover/tool:-rotate-12"
+                      style={{ backgroundColor: `${brand}1f` }}
+                    >
+                      <item.icon className="w-4 h-4 md:w-5 md:h-5" style={{ color: brand }} />
+                    </span>
+                    <span className="text-[12.5px] md:text-sm font-medium leading-tight">
+                      {item.name}
+                    </span>
+                    <span
+                      aria-hidden
+                      className="absolute right-3 top-3 hidden lg:block w-1.5 h-1.5 rounded-full opacity-0 group-hover/tool:opacity-100 transition-opacity"
+                      style={{ backgroundColor: brand }}
+                    />
+                  </motion.li>
+                );
+              })}
+            </ul>
+
+            <div className="hidden md:flex flex-wrap gap-2 mt-5">
+              {skill.focus.map((point) => (
+                <span
+                  key={point}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs"
+                  style={{ backgroundColor: `${skill.color.bg}14`, color: INK }}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: skill.color.bg }} />
+                  {point}
+                </span>
+              ))}
+            </div>
+
+            <div className="mt-auto pt-3 flex items-center justify-between gap-3 text-xs md:text-sm text-[#7a7066]">
+              <span className="md:hidden">{skill.items.length} tools</span>
+              <span className="hidden md:block">Scroll to shuffle</span>
+              {next ? (
+                <span className="flex items-center gap-2">
+                  Next
+                  <span
+                    className="italic text-base md:text-lg text-[#17130f]"
+                    style={{ fontFamily: "var(--font-display)" }}
+                  >
+                    {next.title}
+                  </span>
+                  <motion.span
+                    animate={{ y: [0, 3, 0] }}
+                    transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+                  >
+                    <FiArrowDown size={13} />
+                  </motion.span>
+                </span>
+              ) : (
+                <span
+                  className="italic text-base md:text-lg text-[#17130f]"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  That&apos;s the stack.
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </SpotlightCard>
+    </motion.div>
+  );
+}
+
+/* ---------- Behind the deck: the active category's glow and its tools floating in 3D ---------- */
+const ICON_SLOTS: [number, number][] = [
+  [4, 22], [8.5, 50], [3, 78], [91, 16], [88, 46], [93, 74], [89.5, 92],
+];
+
+function BackdropIcon({
+  item,
+  slot,
+  i,
+  index,
+  pos,
+}: {
+  item: SkillCategory["items"][number];
+  slot: [number, number];
+  i: number;
+  index: number;
+  pos: MotionValue<number>;
+}) {
+  const presence = useTransform(pos, (v) => Math.max(0, 1 - Math.abs(v - index) * 1.4));
+  const y = useTransform(pos, (v) => (index - v) * (220 + i * 40));
+  const scale = useTransform(presence, [0, 1], [0.4, 1]);
+  const color = item.color.startsWith("var(") ? "#f1ebe0" : item.color;
+  return (
+    <motion.div
+      className="absolute"
+      style={{ left: `${slot[0]}%`, top: `${slot[1]}%`, y, opacity: presence, scale }}
+    >
+      <motion.div
+        className="grid place-items-center w-12 h-12 lg:w-14 lg:h-14 rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-sm shadow-[0_20px_40px_-20px_rgba(0,0,0,0.8)]"
+        style={{ transformPerspective: 500 }}
+        animate={{ y: [0, -12, 0], rotateY: [0, 25, -25, 0], rotateX: [0, -15, 10, 0] }}
+        transition={{ duration: 6 + i, repeat: Infinity, ease: "easeInOut", delay: i * 0.4 }}
+      >
+        <item.icon size={22} style={{ color }} />
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function BackdropLayer({
+  skill,
+  index,
+  pos,
+}: {
+  skill: SkillCategory;
+  index: number;
+  pos: MotionValue<number>;
+}) {
+  const presence = useTransform(pos, (v) => Math.max(0, 1 - Math.abs(v - index)));
+  const glow = useTransform(presence, [0, 1], [0, 0.5]);
+
+  return (
+    <>
+      <motion.div
+        className="absolute left-1/2 top-[58%] w-[110vw] md:w-[80vw] max-w-[1100px] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{
+          opacity: glow,
+          background: `radial-gradient(circle, ${skill.color.bg} 0%, transparent 62%)`,
+        }}
+      />
+      <div className="hidden xl:block absolute inset-0">
+        {skill.items.map((item, i) => (
+          <BackdropIcon
+            key={item.name}
+            item={item}
+            slot={ICON_SLOTS[i % ICON_SLOTS.length]}
+            i={i}
+            index={index}
+            pos={pos}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function SkillsBackdrop({ progress }: { progress: MotionValue<number> }) {
+  const pos = useTransform(progress, (p) => deckPosition(p, skillCategories.length));
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      {skillCategories.map((skill, i) => (
+        <BackdropLayer key={skill.title} skill={skill} index={i} pos={pos} />
+      ))}
+    </div>
+  );
+}
+
+/* Rolling "01 / 03" counter driven by the deck */
+function SkillCounter({ progress }: { progress: MotionValue<number> }) {
+  const total = skillCategories.length;
+  const pos = useTransform(progress, (p) => deckPosition(p, total));
+  const y = useTransform(pos, (v) => `${-v}em`);
   return (
     <span
-      className={`swap-chip inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-2)] ${className}`}
-      style={{ ["--chip-fill" as never]: fill ?? color }}
+      className="flex items-baseline gap-2 text-3xl md:text-5xl leading-none"
+      style={{ fontFamily: "var(--font-display)" }}
     >
-      <Icon className="swap-icon" style={{ color }} size={14} />
-      <span className="swap-label">{name}</span>
+      <span className="relative inline-block h-[1em] overflow-hidden italic text-[var(--accent)]">
+        <motion.span className="flex flex-col" style={{ y }}>
+          {skillCategories.map((_, i) => (
+            <span key={i} className="h-[1em] leading-none">
+              {String(i + 1).padStart(2, "0")}
+            </span>
+          ))}
+        </motion.span>
+      </span>
+      <span className="text-lg md:text-2xl text-[var(--text-muted)]">
+        / {String(total).padStart(2, "0")}
+      </span>
     </span>
+  );
+}
+
+/* ---------- Pill indicator showing which card in the stack is active ---------- */
+function StackProgressDot({
+  index,
+  total,
+  color,
+  scrollYProgress,
+}: {
+  index: number;
+  total: number;
+  color: string;
+  scrollYProgress: MotionValue<number>;
+}) {
+  const opacityBp = stackBreakpoints(index, total, 1, 0.35, 0.35);
+  const widthBp = stackBreakpoints(index, total, 28, 8, 8);
+  const opacity = useTransform(scrollYProgress, opacityBp.input, opacityBp.output);
+  const width = useTransform(scrollYProgress, widthBp.input, widthBp.output);
+
+  return (
+    <motion.span
+      className="h-2 rounded-full"
+      style={{ opacity, width, backgroundColor: color }}
+    />
+  );
+}
+
+/* ---------- Small editorial eyebrow: "(01) What I work with" ---------- */
+function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
+  return (
+    <motion.p
+      variants={fadeInUp}
+      initial="hidden"
+      whileInView="visible"
+      viewport={{ once: true }}
+      className="flex items-center gap-3 text-sm md:text-base text-[var(--text-muted)] mb-3"
+    >
+      <span
+        className="text-[var(--accent)] text-lg md:text-xl italic"
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        ({n})
+      </span>
+      {children}
+    </motion.p>
+  );
+}
+
+/* ---------- Matches the md breakpoint (SSR assumes desktop) ---------- */
+const desktopQuery = "(min-width: 768px)";
+
+function useIsDesktop() {
+  return useSyncExternalStore(
+    (callback) => {
+      const mql = window.matchMedia(desktopQuery);
+      mql.addEventListener("change", callback);
+      return () => mql.removeEventListener("change", callback);
+    },
+    () => window.matchMedia(desktopQuery).matches,
+    () => true,
+  );
+}
+
+/* ---------- Experience book: closed → opens → one page turn per chapter → closes, all on scroll ---------- */
+const BOOK_INK = "#2a2118";
+const BOOK_PAPER = "#f6eedd";
+const BOOK_RED = "#b8381a";
+const LEATHER = "#4b1d13";
+const GILT_TEXT = "linear-gradient(180deg, #f6e2a8 0%, #d6a956 45%, #9c7130 55%, #ecd08c 100%)";
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+
+// Scroll progress kept closed at each end, so the reader sees the cover before it opens.
+const BOOK_HOLD = 0.06;
+
+function bookFlip(p: number, k: number, flips: number) {
+  const q = Math.min(1, Math.max(0, (p - BOOK_HOLD) / (1 - 2 * BOOK_HOLD)));
+  const slot = 1 / flips;
+  const center = (k + 0.5) * slot;
+  const half = slot * 0.32;
+  const t = (q - (center - half)) / (2 * half);
+  return easeInOutCubic(Math.min(1, Math.max(0, t)));
+}
+
+function bookPosition(p: number, flips: number) {
+  let pos = 0;
+  for (let k = 0; k < flips; k++) pos += bookFlip(p, k, flips);
+  return pos;
+}
+
+type Chapter = (typeof experience)[number];
+
+function LeatherGrain({ id }: { id: string }) {
+  return (
+    <svg aria-hidden className="absolute inset-0 w-full h-full opacity-50 mix-blend-overlay">
+      <filter id={id}>
+        <feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="3" stitchTiles="stitch" />
+      </filter>
+      <rect width="100%" height="100%" filter={`url(#${id})`} />
+    </svg>
+  );
+}
+
+function MountainGlyph({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 36" className={className} aria-hidden>
+      <path d="M2,34 L20,10 L28,20 L38,4 L62,34 Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M33,11 L38,4 L43,11 L40,9.5 L38,12 L36,9.5 Z" fill="currentColor" />
+      <circle cx="51" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+/* Leather board: outside of the front or back cover */
+function CoverOutside({ back = false }: { back?: boolean }) {
+  return (
+    <div
+      className="absolute inset-0 overflow-hidden"
+      style={{
+        backgroundColor: LEATHER,
+        backgroundImage: back
+          ? "radial-gradient(120% 90% at 70% 20%, rgba(255,255,255,0.10), transparent 55%), radial-gradient(100% 100% at 0% 100%, rgba(0,0,0,0.45), transparent 60%), linear-gradient(to left, rgba(0,0,0,0.5), rgba(0,0,0,0) 7%, rgba(255,255,255,0.07) 8.5%, rgba(0,0,0,0) 10%)"
+          : "radial-gradient(120% 90% at 30% 20%, rgba(255,255,255,0.10), transparent 55%), radial-gradient(100% 100% at 100% 100%, rgba(0,0,0,0.45), transparent 60%), linear-gradient(to right, rgba(0,0,0,0.5), rgba(0,0,0,0) 7%, rgba(255,255,255,0.07) 8.5%, rgba(0,0,0,0) 10%)",
+        color: "#d9b26a",
+      }}
+    >
+      <LeatherGrain id={back ? "grain-back" : "grain-front"} />
+      <div className="absolute inset-4 md:inset-6 rounded-[3px] border border-[#d9b26a]/70" />
+      <div className="absolute inset-[22px] md:inset-[32px] rounded-[2px] border border-[#d9b26a]/35" />
+
+      {back ? (
+        <div className="relative h-full flex flex-col items-center justify-center gap-5 text-center px-10">
+          <MountainGlyph className="w-14 md:w-16 opacity-80" />
+          <p
+            className="text-3xl md:text-4xl italic bg-clip-text text-transparent"
+            style={{ fontFamily: "var(--font-display)", backgroundImage: GILT_TEXT }}
+          >
+            To be continued
+          </p>
+          <p className="text-[10px] md:text-[11px] tracking-[0.4em] uppercase opacity-70">
+            Tejendra Dharikar · 2023 —
+          </p>
+        </div>
+      ) : (
+        <div className="relative h-full flex flex-col items-center justify-between text-center py-12 md:py-16 px-8">
+          <p className="text-[10px] md:text-[11px] tracking-[0.4em] uppercase opacity-80">
+            Vol. I · 2023 — Present
+          </p>
+          <div className="flex flex-col items-center">
+            <MountainGlyph className="w-16 md:w-20 mb-5 opacity-90" />
+            <h3
+              className="text-[3.4rem] md:text-[5.2rem] leading-none italic bg-clip-text text-transparent"
+              style={{
+                fontFamily: "var(--font-display)",
+                backgroundImage: GILT_TEXT,
+                filter: "drop-shadow(0 1px 0 rgba(0,0,0,0.55))",
+              }}
+            >
+              Experience
+            </h3>
+            <span className="my-4 h-px w-16 bg-[#d9b26a]/60" />
+            <p className="text-[10px] md:text-xs tracking-[0.35em] uppercase opacity-80">
+              A working journal
+            </p>
+          </div>
+          <p
+            className="text-lg md:text-2xl bg-clip-text text-transparent"
+            style={{ fontFamily: "var(--font-display)", backgroundImage: GILT_TEXT }}
+          >
+            Tejendra Dharikar
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* A sheet of paper. `side` is where it sits once the book is open, so the gutter shading lands on the spine. */
+function Paper({
+  side,
+  folio,
+  head,
+  inset = false,
+  children,
+}: {
+  side: "left" | "right";
+  folio?: number;
+  head?: string;
+  inset?: boolean;
+  children: React.ReactNode;
+}) {
+  const towardSpine = side === "right" ? "to right" : "to left";
+  const sheet = (
+    <div
+      className={`absolute ${inset ? "inset-[8px] rounded-[2px]" : "inset-0"} flex flex-col overflow-hidden`}
+      style={{
+        backgroundColor: BOOK_PAPER,
+        color: BOOK_INK,
+        backgroundImage: `linear-gradient(${towardSpine}, rgba(70,45,20,0.32), rgba(70,45,20,0.1) 5%, transparent 13%), radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,0.55), transparent 60%), radial-gradient(80% 60% at ${side === "right" ? "85%" : "15%"} 100%, rgba(150,105,50,0.14), transparent 70%)`,
+      }}
+    >
+      {!inset && (
+        <div
+          aria-hidden
+          className={`absolute inset-y-0 ${side === "right" ? "right-0" : "left-0"} w-[5px]`}
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(to right, #eadfc7 0 1px, #cbbd9c 1px 2px)",
+          }}
+        />
+      )}
+      <div
+        className={`relative flex-1 min-h-0 flex flex-col ${
+          side === "right" ? "pl-7 pr-6 md:pl-12 md:pr-11" : "pl-6 pr-7 md:pl-11 md:pr-12"
+        } pt-5 md:pt-8 pb-4 md:pb-6`}
+      >
+        {head && (
+          <p
+            className={`mb-4 md:mb-6 text-[11px] md:text-xs italic tracking-wide opacity-55 ${
+              side === "right" ? "text-right" : "text-left"
+            }`}
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            {head}
+          </p>
+        )}
+        {children}
+        {folio !== undefined && (
+          <p
+            className={`mt-auto pt-3 text-sm opacity-55 ${side === "right" ? "text-right" : "text-left"}`}
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            {folio}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  if (!inset) return sheet;
+  // Inside of a cover: leather turn-ins framing a pasted-down endpaper.
+  return (
+    <div className="absolute inset-0" style={{ backgroundColor: LEATHER }}>
+      {sheet}
+    </div>
+  );
+}
+
+function CurrentStamp() {
+  return (
+    <motion.div
+      className="absolute right-3 top-14 md:right-8 md:top-16 w-[86px] h-[86px] md:w-[104px] md:h-[104px]"
+      style={{ color: BOOK_RED, rotate: -14 }}
+      initial={{ scale: 1.8, opacity: 0 }}
+      whileInView={{ scale: 1, opacity: 0.85 }}
+      viewport={{ once: true }}
+      transition={{ type: "spring", stiffness: 260, damping: 14, delay: 0.2 }}
+    >
+      <svg viewBox="0 0 120 120" className="w-full h-full">
+        <defs>
+          <path id="stamp-ring" d="M60,60 m-44,0 a44,44 0 1,1 88,0 a44,44 0 1,1 -88,0" />
+        </defs>
+        <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" strokeWidth="3" />
+        <circle cx="60" cy="60" r="33" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <text style={{ fill: "currentColor", fontSize: 12, letterSpacing: 3, fontWeight: 700, textTransform: "uppercase", fontFamily: "var(--font-body)" }}>
+          <textPath href="#stamp-ring">Current role · still writing ·</textPath>
+        </text>
+        <text x="60" y="67" textAnchor="middle" style={{ fill: "currentColor", fontSize: 22, fontStyle: "italic", fontFamily: "var(--font-display)" }}>
+          Now
+        </text>
+      </svg>
+    </motion.div>
+  );
+}
+
+function ChapterProject({ job }: { job: Chapter }) {
+  if (!job.project) return null;
+  return (
+    <p className="text-[13px] md:text-sm mb-4 md:mb-5">
+      <span className="opacity-60">{job.project} — </span>
+      {job.projectHref ? (
+        <a
+          href={job.projectHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="italic underline decoration-[#b8381a]/50 underline-offset-4 hover:text-[#b8381a]"
+          style={{ fontFamily: "var(--font-display)", fontSize: "1.15em" }}
+        >
+          {job.projectLinkText}
+        </a>
+      ) : (
+        <span className="italic" style={{ fontFamily: "var(--font-display)", fontSize: "1.15em" }}>
+          {job.projectLinkText}
+        </span>
+      )}
+    </p>
+  );
+}
+
+/* Left page of a spread: the chapter opener */
+function ChapterOpener({ job, n, inset = false }: { job: Chapter; n: number; inset?: boolean }) {
+  const Icon = job.icon;
+  return (
+    <Paper side="left" folio={n * 2 + 1} head="Experience" inset={inset}>
+      {job.current && <CurrentStamp />}
+      <p className="text-[11px] md:text-xs tracking-[0.35em] uppercase opacity-60">Chapter</p>
+      <p
+        className="text-[5.5rem] md:text-[8rem] leading-[0.85] italic"
+        style={{ fontFamily: "var(--font-display)", color: BOOK_RED }}
+      >
+        {ROMAN[n]}
+      </p>
+      <div className="mt-auto">
+        <div className="flex items-center gap-2 mb-3 text-[11px] md:text-xs tracking-[0.2em] uppercase opacity-70">
+          <Icon size={14} />
+          {job.type}
+        </div>
+        <h4
+          className="text-[1.7rem] md:text-[2.5rem] leading-[1.02]"
+          style={{ fontFamily: "var(--font-display)" }}
+        >
+          {job.role}
+        </h4>
+        <p className="mt-2 text-sm md:text-base opacity-75">{job.org}</p>
+        <div className="mt-4 md:mt-6 flex items-center gap-3 text-xs md:text-sm">
+          <span className="h-px flex-1 bg-[#2a2118]/25" />
+          <span className="italic" style={{ fontFamily: "var(--font-display)", fontSize: "1.2em" }}>
+            {job.period}
+          </span>
+        </div>
+      </div>
+    </Paper>
+  );
+}
+
+/* Right page of a spread: the chapter's notes */
+function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
+  const Icon = job.icon;
+  return (
+    <Paper side="right" folio={n * 2 + 2} head="Tejendra Dharikar">
+      {/* On phones the left page is off-screen, so the right page carries the heading too */}
+      <div className="md:hidden mb-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[11px] tracking-[0.3em] uppercase opacity-60">
+            Chapter{" "}
+            <span className="italic text-base normal-case tracking-normal" style={{ fontFamily: "var(--font-display)", color: BOOK_RED }}>
+              {ROMAN[n]}
+            </span>
+          </p>
+          <p className="italic text-sm" style={{ fontFamily: "var(--font-display)" }}>
+            {job.period}
+          </p>
+        </div>
+        <h4 className="mt-2 text-[1.55rem] leading-[1.05]" style={{ fontFamily: "var(--font-display)" }}>
+          {job.role}
+        </h4>
+        <p className="mt-1 text-[13px] opacity-75 flex items-center gap-2">
+          <Icon size={13} /> {job.org} · {job.type}
+          {job.current && (
+            <span className="ml-1 px-2 py-0.5 rounded-full border text-[10px] uppercase tracking-wider" style={{ color: BOOK_RED, borderColor: BOOK_RED }}>
+              Now
+            </span>
+          )}
+        </p>
+      </div>
+
+      <p
+        className="hidden md:block text-2xl italic mb-5"
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        Notes from {job.org.split(",")[0]}
+      </p>
+
+      <ChapterProject job={job} />
+
+      {job.points.length > 0 ? (
+        <ol className="space-y-2.5 md:space-y-3.5 text-[13px] md:text-[15px] leading-relaxed">
+          {job.points.map((point, i) => (
+            <li key={point} className="flex gap-3">
+              <span
+                className="shrink-0 w-5 italic text-right"
+                style={{ fontFamily: "var(--font-display)", color: BOOK_RED, fontSize: "1.15em" }}
+              >
+                {ROMAN[i].toLowerCase()}.
+              </span>
+              <span className="opacity-85">{point}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="text-[13px] md:text-[15px] leading-relaxed">
+          <p className="opacity-85">
+            Where it started — the degree that runs alongside everything else in
+            this book.
+          </p>
+          <div className="mt-6 md:mt-8">
+            <div className="flex justify-between text-xs italic opacity-70" style={{ fontFamily: "var(--font-display)", fontSize: "1rem" }}>
+              <span>2023</span>
+              <span>2027</span>
+            </div>
+            <div className="relative mt-2 h-px bg-[#2a2118]/25">
+              <span className="absolute left-0 -top-[4px] w-2 h-2 rounded-full" style={{ backgroundColor: BOOK_RED }} />
+              <span className="absolute left-0 top-0 h-px w-[85%]" style={{ backgroundColor: BOOK_RED }} />
+              <span className="absolute right-0 -top-[4px] w-2 h-2 rounded-full border border-[#2a2118]/50 bg-[#f6eedd]" />
+            </div>
+            <p className="mt-3 text-xs tracking-[0.2em] uppercase opacity-60">In progress</p>
+          </div>
+        </div>
+      )}
+
+      <p className="mt-6 text-center text-lg opacity-40" style={{ fontFamily: "var(--font-display)" }}>
+        ❦
+      </p>
+    </Paper>
+  );
+}
+
+/* One leaf of the book, hinged at the spine. Turning it rotates it 180° over to the left. */
+function BookLeaf({
+  index,
+  flips,
+  progress,
+  front,
+  back,
+  board = false,
+}: {
+  index: number;
+  flips: number;
+  progress: MotionValue<number>;
+  front: React.ReactNode;
+  back: React.ReactNode;
+  board?: boolean;
+}) {
+  const f = useTransform(progress, (p) => bookFlip(p, index, flips));
+  const rotateY = useTransform(f, (v) => -180 * v);
+  const zIndex = useTransform(f, (v) => (v < 0.5 ? 200 - index : 100 + index));
+  // Light comes from the upper left: a page darkens as it turns away, then brightens as it lands.
+  const frontShade = useTransform(f, (v) => Math.min(1, v * 2) * 0.6);
+  const backShade = useTransform(f, (v) => Math.min(1, (1 - v) * 2) * 0.6);
+  const boxShadow = useTransform(f, (v) => {
+    const s = Math.sin(Math.PI * v);
+    const rest = board ? "0 30px 60px -28px rgba(0,0,0,0.75), 0 6px 14px -6px rgba(0,0,0,0.4)" : "0 1px 2px rgba(0,0,0,0.08)";
+    return `${rest}, 0 ${24 * s}px ${60 * s}px rgba(0,0,0,${(0.38 * s).toFixed(3)})`;
+  });
+
+  const faceBase = "absolute inset-0 overflow-hidden";
+  const hidden = { backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" } as const;
+
+  return (
+    <motion.div
+      className={
+        board
+          ? "absolute inset-y-0 left-1/2 w-1/2"
+          : "absolute top-[8px] bottom-[8px] left-1/2 w-[calc(50%-8px)]"
+      }
+      style={{
+        rotateY,
+        zIndex,
+        originX: 0,
+        transformPerspective: 2600,
+        transformStyle: "preserve-3d",
+      }}
+    >
+      <motion.div
+        className={faceBase}
+        style={{ ...hidden, boxShadow, borderRadius: board ? "2px 10px 10px 2px" : "0 3px 3px 0" }}
+      >
+        {front}
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            opacity: frontShade,
+            background: "linear-gradient(to left, rgba(25,14,6,0.8), rgba(25,14,6,0.2) 75%)",
+          }}
+        />
+      </motion.div>
+      <motion.div
+        className={faceBase}
+        style={{ ...hidden, rotateY: 180, boxShadow, borderRadius: board ? "10px 2px 2px 10px" : "3px 0 0 3px" }}
+      >
+        {back}
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            opacity: backShade,
+            background: "linear-gradient(to right, rgba(25,14,6,0.8), rgba(25,14,6,0.2) 75%)",
+          }}
+        />
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function TimelineStop({
+  job,
+  i,
+  count,
+  pos,
+}: {
+  job: Chapter;
+  i: number;
+  count: number;
+  pos: MotionValue<number>;
+}) {
+  const reached = useTransform(pos, (v): number => (v >= i + 0.5 ? 1 : 0));
+  const scale = useTransform(pos, (v) => (Math.abs(v - (i + 1)) < 0.5 ? 1.5 : 1));
+  const labelOpacity = useTransform(reached, [0, 1], [0.45, 1]);
+  const dotColor = useTransform(reached, (r) => (r ? "var(--accent)" : "var(--sec-bg)"));
+  const left = count === 1 ? "50%" : `${(i / (count - 1)) * 100}%`;
+
+  return (
+    <div className="absolute top-0 flex flex-col items-center" style={{ left, transform: "translateX(-50%)" }}>
+      <motion.span
+        className="block w-3 h-3 -mt-[6px] rounded-full border-2 border-[var(--accent)]"
+        style={{
+          scale,
+          backgroundColor: dotColor,
+        }}
+      />
+      <motion.div className="mt-3 text-center whitespace-nowrap" style={{ opacity: labelOpacity }}>
+        <p className="italic text-base md:text-lg leading-none" style={{ fontFamily: "var(--font-display)" }}>
+          {job.year}
+        </p>
+        <p className="hidden md:block mt-1 text-[11px] tracking-wide text-[var(--text-muted)]">
+          {job.short}
+        </p>
+      </motion.div>
+    </div>
+  );
+}
+
+function ChapterCounter({ pos, count }: { pos: MotionValue<number>; count: number }) {
+  const [step, setStep] = useState(0);
+  useMotionValueEvent(pos, "change", (v) => {
+    const r = Math.round(v);
+    setStep((prev) => (prev === r ? prev : r));
+  });
+  return (
+    <span className="italic text-lg md:text-2xl whitespace-nowrap" style={{ fontFamily: "var(--font-display)" }}>
+      {step <= 0 ? (
+        "Closed"
+      ) : step <= count ? (
+        <>
+          Chapter {ROMAN[step - 1]}
+          <span className="hidden sm:inline"> of {ROMAN[count - 1]}</span>
+        </>
+      ) : step === count + 1 ? (
+        "Epilogue"
+      ) : (
+        "The end"
+      )}
+    </span>
+  );
+}
+
+function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
+  const chapters = [...experience].reverse();
+  const count = chapters.length;
+  const flips = count + 2; // front cover, one leaf per chapter, back cover
+  const isDesktop = useIsDesktop();
+
+  const pos = useTransform(progress, (p) => bookPosition(p, flips));
+  const open = useTransform(pos, (v) => Math.min(1, v, flips - v));
+  // Center whatever is visible: the cover alone, the full spread (or, on phones, the right page), the back cover.
+  const x = useTransform(pos, (v) => {
+    const opening = Math.min(1, v);
+    const closing = Math.max(0, v - (flips - 1));
+    const shift = isDesktop ? -25 * (1 - opening) + 25 * closing : -25 + 50 * closing;
+    return `${shift}%`;
+  });
+  const rotateX = useTransform(open, [0, 1], [16, 4]);
+  const rotateZ = useTransform(pos, (v) =>
+    v < 1 ? -4 * (1 - v) : v > flips - 1 ? 4 * (v - (flips - 1)) : 0,
+  );
+  const scale = useTransform(open, [0, 1], [0.9, 1]);
+  const ribbonOpacity = useTransform(open, [0.6, 1], [0, 1]);
+  const railFill = useTransform(pos, (v) => Math.min(1, Math.max(0, (v - 1) / (count - 1))));
+  const markerLeft = useTransform(railFill, (v) => `${v * 100}%`);
+
+  const leaves: { front: React.ReactNode; back: React.ReactNode; board?: boolean }[] = [
+    { front: <CoverOutside />, back: <ChapterOpener job={chapters[0]} n={0} inset />, board: true },
+    ...chapters.map((job, i) => ({
+      front: <ChapterNotes job={job} n={i} />,
+      back:
+        i < count - 1 ? (
+          <ChapterOpener job={chapters[i + 1]} n={i + 1} />
+        ) : (
+          <Paper side="left" head="Epilogue" folio={count * 2 + 1}>
+            <p className="text-[11px] md:text-xs tracking-[0.35em] uppercase opacity-60">Next</p>
+            <p className="mt-3 text-[2.2rem] md:text-[3.4rem] leading-[1] italic" style={{ fontFamily: "var(--font-display)" }}>
+              The next chapter is still unwritten.
+            </p>
+            <p className="mt-5 text-sm md:text-base opacity-75 max-w-xs">
+              Open to remote fullstack and backend roles — maybe it&apos;s with your team.
+            </p>
+            <a
+              href="#contact"
+              className="mt-6 self-start inline-flex items-center gap-2 text-sm md:text-base italic underline underline-offset-4"
+              style={{ fontFamily: "var(--font-display)", color: BOOK_RED, fontSize: "1.25rem" }}
+            >
+              Write it with me <FiArrowUpRight size={16} />
+            </a>
+          </Paper>
+        ),
+    })),
+    {
+      front: (
+        <Paper side="right" head="Index" inset>
+          <ul className="space-y-3 md:space-y-4">
+            {chapters.map((job, i) => (
+              <li key={job.role + job.org} className="flex items-baseline gap-2 text-[13px] md:text-[15px]">
+                <span className="italic w-8 shrink-0" style={{ fontFamily: "var(--font-display)", color: BOOK_RED, fontSize: "1.15em" }}>
+                  {ROMAN[i]}.
+                </span>
+                <span className="truncate">{job.short}</span>
+                <span className="flex-1 border-b border-dotted border-[#2a2118]/40 translate-y-[-3px]" />
+                <span className="italic" style={{ fontFamily: "var(--font-display)", fontSize: "1.1em" }}>
+                  {job.year}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-auto pb-4 text-center text-4xl md:text-5xl italic" style={{ fontFamily: "var(--font-display)" }}>
+            Fin.
+          </p>
+        </Paper>
+      ),
+      back: <CoverOutside back />,
+      board: true,
+    },
+  ];
+
+  return (
+    <>
+      <div className="w-full max-w-5xl flex items-end justify-between gap-6 mb-6 md:mb-7">
+        <div>
+          <Eyebrow n="02">Where I&apos;ve worked &amp; studied</Eyebrow>
+          <motion.h2
+            variants={fadeInUp}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+            className="text-5xl md:text-6xl leading-none"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Experience
+          </motion.h2>
+        </div>
+        <div className="text-right text-[var(--text-secondary)] pb-1">
+          <ChapterCounter pos={pos} count={count} />
+        </div>
+      </div>
+
+      <div className="relative w-full flex justify-center" style={{ perspective: 2200 }}>
+        <motion.div
+          className="relative shrink-0 [--pw:min(84vw,400px)] md:[--pw:min(40vw,470px)] [--ph:min(calc(var(--pw)*1.42),calc(100svh_-_19rem))] md:[--ph:min(calc(var(--pw)*1.32),calc(100svh_-_22rem))]"
+          style={{
+            width: "calc(var(--pw) * 2)",
+            height: "var(--ph)",
+            x,
+            rotateX,
+            rotateZ,
+            scale,
+          }}
+        >
+          {leaves.map((leaf, i) => (
+            <BookLeaf
+              key={i}
+              index={i}
+              flips={flips}
+              progress={progress}
+              front={leaf.front}
+              back={leaf.back}
+              board={leaf.board}
+            />
+          ))}
+          {/* Ribbon bookmark hanging from the spine */}
+          <motion.span
+            aria-hidden
+            className="absolute left-[calc(50%+18px)] -bottom-9 w-3 h-14 z-[300]"
+            style={{
+              opacity: ribbonOpacity,
+              backgroundColor: BOOK_RED,
+              clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)",
+              boxShadow: "inset -3px 0 0 rgba(0,0,0,0.2)",
+            }}
+          />
+        </motion.div>
+      </div>
+
+      {/* Timeline under the book, kept in step with the open chapter */}
+      <div className="relative w-[calc(100%-3rem)] max-w-2xl mt-10 md:mt-12 h-12 md:h-14">
+        <div className="absolute inset-x-0 top-0 h-px bg-[var(--border-strong)]" />
+        <motion.div
+          className="absolute left-0 right-0 top-0 h-px origin-left bg-[var(--accent)]"
+          style={{ scaleX: railFill }}
+        />
+        <motion.span
+          aria-hidden
+          className="absolute -top-[13px] -ml-[6px] w-3 h-[26px] z-10"
+          style={{
+            left: markerLeft,
+            backgroundColor: "var(--accent-2)",
+            clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)",
+          }}
+        />
+        {chapters.map((job, i) => (
+          <TimelineStop key={job.role + job.org} job={job} i={i} count={count} pos={pos} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+/* ---------- Projects: a featured client build + an index of other work with a cursor-following preview ---------- */
+type Project = (typeof projects)[number];
+
+/* Flat poster art, one motif per project */
+function ProjectArt({ project, className = "" }: { project: Project; className?: string }) {
+  const { bg, fg, ink } = project.color;
+  return (
+    <svg viewBox="0 0 400 280" className={className} preserveAspectRatio="xMidYMid slice" aria-hidden>
+      <rect width="400" height="280" fill={bg} />
+      {project.art === "records" && (
+        <g>
+          <circle cx="320" cy="70" r="46" fill={ink} />
+          {[0, 1, 2].map((r) =>
+            [0, 1, 2].map((c) => (
+              <rect key={`${r}-${c}`} x={40 + c * 92} y={60 + r * 62} width="78" height="48" rx="8" fill={fg} opacity={r === 1 && c === 1 ? 1 : 0.18 + 0.12 * ((r + c) % 3)} />
+            )),
+          )}
+          <rect x="132" y="122" width="78" height="48" rx="8" fill={ink} />
+        </g>
+      )}
+      {project.art === "chautari" && (
+        <g>
+          <circle cx="200" cy="112" r="78" fill={fg} opacity="0.95" />
+          <circle cx="150" cy="128" r="46" fill={fg} opacity="0.55" />
+          <circle cx="254" cy="124" r="50" fill={fg} opacity="0.55" />
+          <rect x="192" y="150" width="16" height="70" fill={ink} />
+          <rect x="120" y="212" width="160" height="16" fill={ink} />
+          <rect x="96" y="228" width="208" height="16" fill={ink} opacity="0.75" />
+          <rect x="72" y="244" width="256" height="36" fill={ink} opacity="0.5" />
+        </g>
+      )}
+      {project.art === "network" && (
+        <g stroke={fg} strokeWidth="2" fill="none">
+          {[
+            [90, 80, 200, 140], [200, 140, 310, 70], [200, 140, 120, 220], [200, 140, 300, 210], [90, 80, 120, 220], [310, 70, 300, 210],
+          ].map(([x1, y1, x2, y2], i) => (
+            <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} opacity="0.5" />
+          ))}
+          <circle cx="200" cy="140" r="34" fill={ink} stroke="none" />
+          {[[90, 80], [310, 70], [120, 220], [300, 210]].map(([cx, cy], i) => (
+            <circle key={i} cx={cx} cy={cy} r={i % 2 ? 18 : 24} fill={fg} stroke="none" />
+          ))}
+        </g>
+      )}
+      {project.art === "store" && (
+        <g>
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <rect key={i} x={i * 50} y="0" width="25" height="70" fill={fg} opacity="0.9" />
+          ))}
+          <path d="M0,70 Q25,100 50,70 Q75,100 100,70 Q125,100 150,70 Q175,100 200,70 Q225,100 250,70 Q275,100 300,70 Q325,100 350,70 Q375,100 400,70 Z" fill={fg} opacity="0.9" />
+          <rect x="140" y="130" width="120" height="110" rx="10" fill={ink} />
+          <path d="M170,132 v-16 a30,30 0 0,1 60,0 v16" fill="none" stroke={ink} strokeWidth="9" />
+          <circle cx="200" cy="185" r="14" fill={bg} />
+        </g>
+      )}
+      {project.art === "clinic" && (
+        <g>
+          <circle cx="300" cy="90" r="54" fill={ink} />
+          <path d="M120,230 C120,150 180,100 250,90 C240,170 190,220 120,230 Z" fill={fg} />
+          <path d="M120,230 C160,180 200,140 245,96" stroke={bg} strokeWidth="4" fill="none" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+/* Browser window + floating admin panel, tilting in 3D toward the cursor */
+function FeaturedMockup({ project }: { project: Project }) {
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-14, 10]), { stiffness: 120, damping: 18 });
+  const rotateX = useSpring(useTransform(my, [-0.5, 0.5], [10, -10]), { stiffness: 120, damping: 18 });
+  const { bg, fg, ink } = project.color;
+
+  return (
+    <div
+      className="relative h-full min-h-[300px] md:min-h-[420px] mt-8 md:mt-0 flex items-center justify-center"
+      style={{ perspective: 1400 }}
+      onMouseMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        mx.set((e.clientX - r.left) / r.width - 0.5);
+        my.set((e.clientY - r.top) / r.height - 0.5);
+      }}
+      onMouseLeave={() => {
+        mx.set(0);
+        my.set(0);
+      }}
+    >
+      <motion.div
+        className="relative w-[92%] md:w-[88%]"
+        style={{ rotateX, rotateY, rotateZ: -2, transformStyle: "preserve-3d" }}
+        initial={{ opacity: 0, y: 60, rotateX: 30 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
+        transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {/* Browser */}
+        <div className="rounded-2xl overflow-hidden bg-[#f6efe2] text-[#17130f] shadow-[0_40px_80px_-30px_rgba(0,0,0,0.7)]">
+          <div className="flex items-center gap-2 px-4 py-3 bg-[#e9dfcc]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#d9431f]" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#e9a23b]" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#2f4a3a]" />
+            <span className="ml-3 flex-1 truncate rounded-full bg-[#f6efe2] px-3 py-1 text-[10px] md:text-[11px] text-[#7a7066]">
+              {project.live?.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+            </span>
+          </div>
+          <div className="relative p-5 md:p-7">
+            <div className="flex items-center justify-between mb-6">
+              <span className="flex items-center gap-2">
+                <span className="w-5 h-5 rounded-full" style={{ backgroundColor: bg }} />
+                <span className="text-sm md:text-base italic" style={{ fontFamily: "var(--font-display)" }}>
+                  {project.title.split(" ")[0]}
+                </span>
+              </span>
+              <span className="hidden sm:flex gap-3">
+                {[28, 22, 30].map((w, i) => (
+                  <span key={i} className="h-1.5 rounded-full bg-[#17130f]/20" style={{ width: w }} />
+                ))}
+              </span>
+            </div>
+            <div className="grid grid-cols-[1.2fr_1fr] gap-5 items-center">
+              <div>
+                <span className="block h-3 md:h-4 w-[90%] rounded bg-[#17130f]/80 mb-2" />
+                <span className="block h-3 md:h-4 w-[65%] rounded bg-[#17130f]/80 mb-4" />
+                <span className="block h-1.5 w-full rounded bg-[#17130f]/15 mb-1.5" />
+                <span className="block h-1.5 w-[80%] rounded bg-[#17130f]/15 mb-4" />
+                <span className="inline-block h-6 md:h-7 w-24 md:w-28 rounded-full" style={{ backgroundColor: bg }} />
+              </div>
+              <div className="aspect-[4/3] rounded-xl overflow-hidden">
+                <ProjectArt project={project} className="w-full h-full" />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3 mt-6">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="rounded-lg bg-[#17130f]/[0.06] p-2.5">
+                  <span className="block w-5 h-5 rounded-full mb-2" style={{ backgroundColor: i === 1 ? ink : `${bg}55` }} />
+                  <span className="block h-1.5 w-[70%] rounded bg-[#17130f]/25" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Floating admin panel */}
+        <div
+          className="absolute -left-[6%] -bottom-[14%] w-[52%] rounded-xl p-3 md:p-4 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.7)]"
+          style={{ transform: "translateZ(70px)", backgroundColor: "#17130f", color: "#f1ebe0" }}
+        >
+          <p className="text-[10px] md:text-[11px] uppercase tracking-[0.2em] opacity-60 mb-2.5">Admin · Appointments</p>
+          {["#9fbf9a", "#e9a23b", "#9fbf9a"].map((c, i) => (
+            <div key={i} className="flex items-center gap-2 py-1.5 border-t border-white/10">
+              <span className="w-4 h-4 rounded-full bg-white/20 shrink-0" />
+              <span className="h-1.5 flex-1 rounded bg-white/25" />
+              <span className="h-3 w-8 md:w-10 rounded-full" style={{ backgroundColor: c }} />
+            </div>
+          ))}
+        </div>
+
+        {/* Live badge */}
+        <div
+          className="absolute -right-[3%] -top-[7%] flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium shadow-[0_16px_30px_-12px_rgba(0,0,0,0.6)]"
+          style={{ transform: "translateZ(90px)", backgroundColor: fg, color: bg }}
+        >
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75" style={{ backgroundColor: ink }} />
+            <span className="relative inline-flex rounded-full h-2 w-2" style={{ backgroundColor: ink }} />
+          </span>
+          Live in production
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function FeaturedProject({ project }: { project: Project }) {
+  const { bg, fg, ink } = project.color;
+  return (
+    <motion.article
+      variants={riseIn}
+      initial="hidden"
+      whileInView="visible"
+      viewport={{ once: true, amount: 0.2 }}
+      className="relative rounded-[32px] overflow-hidden grid md:grid-cols-[1fr_1.15fr] gap-6 md:gap-4 p-7 pb-16 md:p-12"
+      style={{ backgroundColor: bg, color: fg }}
+    >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-10 -bottom-24 text-[16rem] md:text-[22rem] leading-none italic opacity-[0.07] select-none"
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        01
+      </span>
+      <div className="relative flex flex-col">
+        <p className="flex items-center gap-3 text-xs md:text-sm uppercase tracking-[0.25em] opacity-80">
+          <span className="h-px w-8" style={{ backgroundColor: ink }} />
+          Featured · {project.tag}
+        </p>
+        <h3
+          className="mt-6 text-5xl md:text-7xl leading-[0.95]"
+          style={{ fontFamily: "var(--font-display)" }}
+        >
+          {project.title.split(" ")[0]}{" "}
+          <span className="italic" style={{ color: ink }}>
+            {project.title.split(" ").slice(1).join(" ")}
+          </span>
+        </h3>
+        <p className="mt-5 text-base md:text-lg leading-relaxed opacity-85 max-w-md">
+          {project.desc}
+        </p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          {project.stack.map((tech) => {
+            const meta = techIconMap[tech];
+            const Icon = meta?.icon;
+            return (
+              <span
+                key={tech}
+                className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs"
+                style={{ borderColor: `${fg}33` }}
+              >
+                {Icon && <Icon size={13} />}
+                {tech}
+              </span>
+            );
+          })}
+        </div>
+        {project.live && (
+          <div className="mt-8 md:mt-auto pt-2">
+            <Magnetic
+              href={project.live}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group inline-flex items-center gap-3 pl-6 pr-1.5 py-1.5 rounded-full font-medium"
+              style={{ backgroundColor: fg, color: bg }}
+            >
+              Visit live site
+              <span
+                className="grid place-items-center w-10 h-10 rounded-full transition-transform duration-300 group-hover:rotate-45"
+                style={{ backgroundColor: ink, color: "#17130f" }}
+              >
+                <FiArrowUpRight />
+              </span>
+            </Magnetic>
+          </div>
+        )}
+      </div>
+      <FeaturedMockup project={project} />
+    </motion.article>
+  );
+}
+
+/* Index of the rest: rows flood with the project's color on hover, and a poster trails the cursor */
+function ProjectIndex({ items }: { items: Project[] }) {
+  const [hovered, setHovered] = useState<number | null>(null);
+  const px = useMotionValue(0);
+  const py = useMotionValue(0);
+  const x = useSpring(px, { stiffness: 260, damping: 26, mass: 0.5 });
+  const y = useSpring(py, { stiffness: 260, damping: 26, mass: 0.5 });
+  const tilt = useSpring(useTransform(useVelocity(px), [-1500, 1500], [-12, 12], { clamp: true }), { stiffness: 140, damping: 18 });
+
+  return (
+    <div
+      className="relative mt-20 md:mt-28"
+      onMouseMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        px.set(e.clientX - r.left);
+        py.set(e.clientY - r.top);
+      }}
+      onMouseLeave={() => setHovered(null)}
+    >
+      <div className="flex items-end justify-between mb-6 md:mb-8">
+        <p className="text-2xl md:text-3xl italic" style={{ fontFamily: "var(--font-display)" }}>
+          More from the workbench
+        </p>
+        <p className="text-xs md:text-sm text-[var(--text-muted)]">{String(items.length).padStart(2, "0")} projects</p>
+      </div>
+
+      <motion.ul
+        variants={stagger}
+        initial="hidden"
+        whileInView="visible"
+        viewport={{ once: true, amount: 0.2 }}
+        className="border-b border-[var(--border-strong)]"
+      >
+        {items.map((project, i) => {
+          const href = project.live ?? project.github;
+          const linkLabel = project.live ? "Live site" : project.github ? "GitHub" : null;
+          const n = String(i + 2).padStart(2, "0");
+          const body = (
+            <>
+              <span
+                aria-hidden
+                className="absolute inset-0 origin-bottom scale-y-0 group-hover:scale-y-100 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{ backgroundColor: project.color.bg }}
+              />
+              <div className="relative grid grid-cols-[2.25rem_1fr_auto] md:grid-cols-[4.5rem_1fr_auto] items-center gap-3 md:gap-8 px-1 md:px-5 transition-colors duration-500 group-hover:text-[var(--row-fg)]">
+                <span className="self-start pt-2 md:pt-4 text-lg md:text-2xl italic opacity-70" style={{ fontFamily: "var(--font-display)" }}>
+                  {n}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 transition-transform duration-500 group-hover:translate-x-2 md:group-hover:translate-x-4">
+                    <h3
+                      className="text-[2.3rem] md:text-6xl leading-none"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      {project.title}
+                    </h3>
+                    <span className="text-[11px] md:text-xs uppercase tracking-[0.2em] opacity-60">
+                      {project.tag}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-sm md:text-base max-w-xl opacity-75 leading-relaxed">
+                    {project.desc}
+                  </p>
+                  <p className="mt-3 text-xs md:text-sm opacity-60">{project.stack.join(" · ")}</p>
+                </div>
+                <div className="flex flex-col items-end gap-3 self-start pt-1 md:pt-3">
+                  <ProjectArt project={project} className="md:hidden w-16 h-12 rounded-lg" />
+                  {href && (
+                    <span className="flex items-center gap-3">
+                      <span className="hidden md:inline text-sm opacity-70">{linkLabel}</span>
+                      <span className="grid place-items-center w-10 h-10 md:w-12 md:h-12 rounded-full border border-[var(--border-strong)] transition-transform duration-500 group-hover:rotate-45 group-hover:border-current">
+                        {project.github && !project.live ? <FaGithub size={15} /> : <FiArrowUpRight size={18} />}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </>
+          );
+          const rowClass =
+            "group relative block overflow-hidden border-t border-[var(--border-strong)] py-7 md:py-10";
+          return (
+            <motion.li
+              key={project.title}
+              variants={fadeInUp}
+              onMouseEnter={() => setHovered(i)}
+              style={{ ["--row-fg" as never]: project.color.fg }}
+            >
+              {href ? (
+                <a href={href} target="_blank" rel="noopener noreferrer" className={rowClass}>
+                  {body}
+                </a>
+              ) : (
+                <div className={rowClass}>{body}</div>
+              )}
+            </motion.li>
+          );
+        })}
+      </motion.ul>
+
+      {/* Cursor-following poster (pointer devices only) */}
+      <motion.div
+        aria-hidden
+        className="pointer-events-none absolute left-0 top-0 z-20 hidden md:block"
+        style={{ x, y }}
+      >
+        <AnimatePresence>
+          {hovered !== null && (
+            <motion.div
+              key={hovered}
+              className="absolute -left-[150px] -top-[230px] w-[300px] h-[210px] rounded-2xl overflow-hidden shadow-[0_30px_60px_-20px_rgba(0,0,0,0.6)]"
+              style={{ rotate: tilt }}
+              initial={{ opacity: 0, scale: 0.6, y: 30 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.8, y: -10 }}
+              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <ProjectArt project={items[hovered]} className="w-full h-full" />
+              <span
+                className="absolute left-4 bottom-3 text-2xl italic"
+                style={{ fontFamily: "var(--font-display)", color: items[hovered].color.fg }}
+              >
+                {items[hovered].title}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    </div>
+  );
+}
+
+/* ---------- Contact: rolling headline, live Nepal clock, socials, and a postcard that opens a pre-filled email ---------- */
+const CONTACT_EMAIL = "tejendradharikar@gmail.com";
+
+const socials: { label: string; handle: string; href: string; icon: IconType }[] = [
+  { label: "GitHub", handle: "TejendraDharikar", href: "https://github.com/TejendraDharikar", icon: FaGithub },
+  { label: "LinkedIn", handle: "tejendra-dharikar", href: "https://www.linkedin.com/in/tejendra-dharikar/", icon: FaLinkedin },
+  { label: "X", handle: "@TejendraDharikr", href: "https://x.com/TejendraDharikr", icon: FaXTwitter },
+  { label: "Instagram", handle: "@tejendradharikar", href: "https://www.instagram.com/tejendradharikar/", icon: FaInstagram },
+];
+
+const nepalTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kathmandu",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function useNepalTime() {
+  return useSyncExternalStore(
+    (callback) => {
+      const id = window.setInterval(callback, 1000);
+      return () => window.clearInterval(id);
+    },
+    () => nepalTime.format(new Date()),
+    () => "",
+  );
+}
+
+function ContactMarquee() {
+  const phrase = (
+    <>
+      <span className="italic">Let&apos;s build something together</span>
+      <motion.span
+        className="inline-block mx-[0.35em] text-[var(--accent)] not-italic"
+        animate={{ rotate: 360 }}
+        transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
+      >
+        ✺
+      </motion.span>
+      <span
+        className="text-transparent"
+        style={{ WebkitTextStroke: "1.5px currentColor" }}
+      >
+        Say hello
+      </span>
+      <motion.span
+        className="inline-block mx-[0.35em] text-[var(--accent)]"
+        animate={{ rotate: 360 }}
+        transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
+      >
+        ✺
+      </motion.span>
+    </>
+  );
+  return (
+    <div className="relative -mx-6 overflow-hidden py-2 border-y border-[var(--border)]">
+      <div
+        className="flex w-max whitespace-nowrap animate-marquee text-[clamp(3.5rem,11vw,9rem)] leading-[1.1]"
+        style={{ fontFamily: "var(--font-display)", animationDuration: "40s" }}
+      >
+        <span className="pr-[0.35em]">{phrase}</span>
+        <span className="pr-[0.35em]" aria-hidden>{phrase}</span>
+      </div>
+    </div>
+  );
+}
+
+function AvailabilityCard() {
+  const time = useNepalTime();
+  return (
+    <div className="grid grid-cols-2 rounded-3xl border border-[var(--border-strong)] overflow-hidden">
+      <div className="p-5 md:p-6 border-r border-[var(--border-strong)]">
+        <p className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#9fe0a8] opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#9fe0a8]" />
+          </span>
+          Status
+        </p>
+        <p className="mt-3 text-2xl md:text-3xl leading-tight" style={{ fontFamily: "var(--font-display)" }}>
+          Open to <span className="italic">remote</span> roles
+        </p>
+      </div>
+      <div className="p-5 md:p-6">
+        <p className="text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">Nepal time</p>
+        <p
+          className="mt-3 text-2xl md:text-3xl leading-tight tabular-nums"
+          style={{ fontFamily: "var(--font-display)" }}
+          suppressHydrationWarning
+        >
+          {time || "--:--"}
+          <span className="ml-2 text-sm md:text-base text-[var(--text-muted)] italic">NPT</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function CopyEmail() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <a
+        href={`mailto:${CONTACT_EMAIL}`}
+        className="text-[1.6rem] sm:text-3xl md:text-[2.6rem] leading-none italic underline underline-offset-[8px] decoration-1 hover:decoration-2 break-all"
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        {CONTACT_EMAIL}
+      </a>
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(CONTACT_EMAIL);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1800);
+          } catch {
+            window.location.href = `mailto:${CONTACT_EMAIL}`;
+          }
+        }}
+        className="relative inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3.5 py-1.5 text-xs hover:bg-[var(--text)] hover:text-[var(--sec-bg)] transition-colors"
+        aria-live="polite"
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={copied ? "done" : "copy"}
+            initial={{ y: 8, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -8, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="inline-flex items-center gap-1.5"
+          >
+            {copied ? <FiCheck /> : <FiCopy />}
+            {copied ? "Copied" : "Copy"}
+          </motion.span>
+        </AnimatePresence>
+      </button>
+    </div>
+  );
+}
+
+function SocialRows() {
+  return (
+    <motion.ul
+      variants={stagger}
+      initial="hidden"
+      whileInView="visible"
+      viewport={{ once: true }}
+      className="border-b border-[var(--border-strong)]"
+    >
+      {socials.map(({ label, handle, href, icon: Icon }) => (
+        <motion.li key={label} variants={fadeInUp}>
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group relative flex items-center gap-4 border-t border-[var(--border-strong)] py-4 md:py-5 overflow-hidden"
+          >
+            <span
+              aria-hidden
+              className="absolute inset-0 origin-left scale-x-0 group-hover:scale-x-100 bg-[#0d1328] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            />
+            <span className="relative flex items-center gap-4 flex-1 min-w-0 transition-transform duration-500 group-hover:translate-x-4">
+              <Icon size={18} className="shrink-0 opacity-80" />
+              <span className="text-2xl md:text-3xl" style={{ fontFamily: "var(--font-display)" }}>
+                {label}
+              </span>
+              <span className="truncate text-sm text-[var(--text-muted)] group-hover:text-[#f1ebe0]/70 transition-colors">
+                {handle}
+              </span>
+            </span>
+            <FiArrowUpRight
+              size={20}
+              className="relative mr-1 md:mr-4 transition-transform duration-500 group-hover:rotate-45 group-hover:text-[var(--accent)]"
+            />
+          </a>
+        </motion.li>
+      ))}
+    </motion.ul>
+  );
+}
+
+/* A postcard: write on it, and "Send" opens the visitor's mail app with everything filled in */
+function Postcard() {
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+  const ink = "#2a2118";
+  const ruled = {
+    backgroundImage: "repeating-linear-gradient(to bottom, transparent 0 31px, rgba(42,33,24,0.18) 31px 32px)",
+    lineHeight: "32px",
+  } as const;
+
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    const subject = name ? `Hello from ${name}` : "Hello from your portfolio";
+    const body = message ? `${message}\n\n— ${name || "A visitor"}` : "";
+    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+
+  return (
+    <motion.form
+      onSubmit={send}
+      initial={{ opacity: 0, y: 80, rotate: -9 }}
+      whileInView={{ opacity: 1, y: 0, rotate: -2.5 }}
+      whileHover={{ rotate: 0, y: -6 }}
+      viewport={{ once: true, amount: 0.3 }}
+      transition={{ type: "spring", stiffness: 90, damping: 16 }}
+      className="relative rounded-[6px] p-5 sm:p-7 md:p-8 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.65),0_2px_6px_rgba(0,0,0,0.15)]"
+      style={{
+        backgroundColor: "#f6eedd",
+        color: ink,
+        backgroundImage:
+          "radial-gradient(120% 80% at 0% 0%, rgba(255,255,255,0.6), transparent 60%), radial-gradient(80% 60% at 100% 100%, rgba(150,105,50,0.16), transparent 70%)",
+      }}
+    >
+      {/* Airmail edge */}
+      <div
+        aria-hidden
+        className="absolute inset-x-0 top-0 h-2 rounded-t-[6px]"
+        style={{
+          backgroundImage:
+            "repeating-linear-gradient(135deg, #b8381a 0 14px, #f6eedd 14px 22px, #2b3a67 22px 36px, #f6eedd 36px 44px)",
+        }}
+      />
+
+      <div className="flex items-start justify-between gap-4 mt-2">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.35em] opacity-60">Post card</p>
+          <p className="mt-1 text-3xl md:text-4xl italic" style={{ fontFamily: "var(--font-display)" }}>
+            Greetings!
+          </p>
+        </div>
+
+        <div className="relative shrink-0 flex items-start">
+          {/* Postmark */}
+          <svg viewBox="0 0 120 80" className="absolute -left-20 top-2 w-28 opacity-60 hidden sm:block" aria-hidden>
+            <circle cx="40" cy="40" r="30" fill="none" stroke={ink} strokeWidth="1.5" />
+            <circle cx="40" cy="40" r="23" fill="none" stroke={ink} strokeWidth="0.8" />
+            <text x="40" y="37" textAnchor="middle" style={{ fontSize: 8, letterSpacing: 1.5, fill: ink, fontFamily: "var(--font-body)" }}>
+              NEPAL
+            </text>
+            <text x="40" y="48" textAnchor="middle" style={{ fontSize: 7, fill: ink, fontFamily: "var(--font-body)" }}>
+              {new Date().getFullYear()}
+            </text>
+            {[0, 1, 2, 3].map((i) => (
+              <path key={i} d={`M70,${26 + i * 9} q8,-5 16,0 t16,0 t16,0`} fill="none" stroke={ink} strokeWidth="1.2" />
+            ))}
+          </svg>
+          {/* Stamp */}
+          <div
+            className="relative w-[78px] h-[96px] md:w-[88px] md:h-[108px] p-[6px] bg-[#fffaf0] rotate-[4deg] shadow-[0_3px_8px_rgba(0,0,0,0.18)]"
+          >
+            <div aria-hidden className="absolute -inset-[3px] border-[5px] border-dotted border-[#f6eedd]" />
+            <svg viewBox="0 0 76 96" className="w-full h-full" aria-hidden>
+              <rect width="76" height="96" fill="#2f4a3a" />
+              <circle cx="52" cy="34" r="14" fill="#e9a23b" />
+              <path d="M0,74 L18,48 L28,60 L42,38 L60,62 L76,50 L76,96 L0,96 Z" fill="#f1ebe0" opacity="0.9" />
+              <path d="M0,84 L22,66 L38,78 L56,64 L76,76 L76,96 L0,96 Z" fill="#17130f" />
+              <text x="5" y="14" style={{ fontSize: 9, fill: "#f1ebe0", fontFamily: "var(--font-display)", fontStyle: "italic" }}>
+                Nepal
+              </text>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 grid sm:grid-cols-[1.25fr_1fr] gap-6 sm:gap-0">
+        <label className="block sm:pr-6 sm:border-r border-[#2a2118]/20">
+          <span className="sr-only">Your message</span>
+          <textarea
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            rows={6}
+            placeholder="Write your message here…"
+            className="w-full resize-none bg-transparent outline-none text-[15px] placeholder:text-[#2a2118]/40 placeholder:italic"
+            style={ruled}
+          />
+        </label>
+
+        <div className="sm:pl-6 flex flex-col">
+          <p className="text-[11px] uppercase tracking-[0.3em] opacity-60 mb-2">To</p>
+          <p className="text-xl italic leading-8 border-b border-[#2a2118]/20" style={{ fontFamily: "var(--font-display)" }}>
+            Tejendra Dharikar
+          </p>
+          <p className="text-sm leading-8 border-b border-[#2a2118]/20 opacity-70">Nepal</p>
+          <label className="mt-4 block">
+            <span className="text-[11px] uppercase tracking-[0.3em] opacity-60">From</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your name"
+              className="mt-1 w-full bg-transparent outline-none border-b border-[#2a2118]/30 focus:border-[#b8381a] py-1.5 text-base placeholder:text-[#2a2118]/40 placeholder:italic transition-colors"
+            />
+          </label>
+          <button
+            type="submit"
+            className="group mt-6 sm:mt-auto self-start sm:self-stretch inline-flex items-center justify-center gap-2 rounded-full bg-[#b8381a] text-[#fbf3e6] px-5 py-3 text-sm font-medium hover:bg-[#2a2118] transition-colors"
+          >
+            Send via email
+            <FiSend className="transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />
+          </button>
+        </div>
+      </div>
+    </motion.form>
+  );
+}
+
+/* ---------- Footer: sign-off, index, a rising wordmark, and a sun setting behind the ridges ---------- */
+function BackToTopSeal() {
+  return (
+    <a
+      href="#me"
+      aria-label="Back to top"
+      className="group relative grid place-items-center w-28 h-28 md:w-32 md:h-32 shrink-0"
+    >
+      <motion.svg
+        viewBox="0 0 200 200"
+        className="absolute inset-0 w-full h-full"
+        animate={{ rotate: 360 }}
+        transition={{ duration: 18, repeat: Infinity, ease: "linear" }}
+        aria-hidden
+      >
+        <defs>
+          <path id="top-circle" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0" />
+        </defs>
+        <text
+          style={{
+            fill: "var(--text-muted)",
+            fontSize: 17,
+            letterSpacing: 5,
+            textTransform: "uppercase",
+            fontFamily: "var(--font-body)",
+          }}
+        >
+          <textPath href="#top-circle">Back to top · Back to top ·</textPath>
+        </text>
+      </motion.svg>
+      <span className="relative grid place-items-center w-12 h-12 md:w-14 md:h-14 rounded-full bg-[var(--accent)] text-white text-lg transition-transform duration-500 group-hover:-translate-y-1.5 group-hover:scale-110">
+        <FiArrowUp />
+      </span>
+    </a>
+  );
+}
+
+function FooterWordmark() {
+  const words = ["Tejendra", "Dharikar"];
+  let index = 0;
+  return (
+    <motion.p
+      aria-label="Tejendra Dharikar"
+      initial="hidden"
+      whileInView="visible"
+      viewport={{ once: true, amount: 0.3 }}
+      className="text-[12.4vw] xl:text-[11.5rem] leading-[0.82] tracking-[-0.035em] whitespace-nowrap text-center select-none"
+      style={{ fontFamily: "var(--font-display)" }}
+    >
+      {words.map((word, w) => (
+        <Fragment key={word}>
+          {w > 0 && " "}
+          <span
+            aria-hidden
+            className={`inline-block overflow-hidden pb-[0.12em] -mb-[0.12em] align-bottom ${w === 1 ? "italic text-[var(--accent)] pr-[0.08em]" : ""}`}
+          >
+            {word.split("").map((char) => {
+              const i = index++;
+              return (
+                <motion.span
+                  key={i}
+                  className="inline-block"
+                  variants={{
+                    hidden: { y: "105%", rotateX: -70 },
+                    visible: {
+                      y: "0%",
+                      rotateX: 0,
+                      transition: { delay: i * 0.035, duration: 0.9, ease: [0.22, 1, 0.36, 1] },
+                    },
+                  }}
+                  style={{ transformPerspective: 600, transformOrigin: "50% 100%" }}
+                  whileHover={{ y: "-8%", transition: { type: "spring", stiffness: 400, damping: 12 } }}
+                >
+                  {char}
+                </motion.span>
+              );
+            })}
+          </span>
+        </Fragment>
+      ))}
+    </motion.p>
+  );
+}
+
+function SiteFooter() {
+  const ref = useRef<HTMLElement>(null);
+  const time = useNepalTime();
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end end"] });
+  // Sun sinks behind the ridges as the page runs out.
+  const sunY = useTransform(scrollYProgress, [0.35, 1], ["-45%", "-4%"]);
+  const sunScale = useTransform(scrollYProgress, [0.35, 1], [0.9, 1.08]);
+  const farY = useTransform(scrollYProgress, [0.3, 1], [70, 0]);
+  const midY = useTransform(scrollYProgress, [0.3, 1], [36, 0]);
+
+  const farPeaks = FAR_RIDGE.map((p, i) => ({ p, i })).filter(
+    ({ p, i }) => i > 0 && i < FAR_RIDGE.length - 1 && p[1] < 110,
+  );
+
+  return (
+    <footer ref={ref} className="sec sec-footer relative overflow-hidden pt-20 md:pt-28">
+      <div className="relative z-[2] max-w-6xl mx-auto px-6 grid grid-cols-2 md:grid-cols-12 gap-x-8 gap-y-12">
+        <div className="col-span-2 md:col-span-5">
+          <p className="text-sm text-[var(--text-muted)] mb-4 flex items-center gap-3">
+            <span className="text-[var(--accent)] text-lg italic" style={{ fontFamily: "var(--font-display)" }}>
+              (05)
+            </span>
+            Fin.
+          </p>
+          <p className="text-4xl md:text-5xl leading-[1.02]" style={{ fontFamily: "var(--font-display)" }}>
+            Thanks for scrolling <span className="italic text-[var(--accent-2)]">all the way down.</span>
+          </p>
+          <a
+            href="#contact"
+            className="group mt-6 inline-flex items-center gap-2 text-sm md:text-base"
+          >
+            <span className="relative">
+              Start a conversation
+              <span className="absolute left-0 -bottom-1 h-px w-full bg-current origin-left scale-x-100 transition-transform duration-500 group-hover:scale-x-0" />
+            </span>
+            <FiArrowUpRight className="transition-transform duration-300 group-hover:rotate-45" />
+          </a>
+        </div>
+
+        <nav className="md:col-span-2 md:col-start-7" aria-label="Footer">
+          <p className="text-xs uppercase tracking-[0.25em] text-[var(--text-muted)] mb-4">Index</p>
+          <ul className="space-y-2">
+            {sectionIds.map((id, i) => (
+              <li key={id}>
+                <a
+                  href={`#${id}`}
+                  className="group inline-flex items-baseline gap-2 text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
+                >
+                  <span className="text-[11px] text-[var(--text-muted)] tabular-nums">0{i + 1}</span>
+                  <span className="transition-transform duration-300 group-hover:translate-x-1.5">
+                    {navLabels[id]}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="md:col-span-2">
+          <p className="text-xs uppercase tracking-[0.25em] text-[var(--text-muted)] mb-4">Elsewhere</p>
+          <ul className="space-y-2">
+            {socials.map(({ label, href }) => (
+              <li key={label}>
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group inline-flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
+                >
+                  {label}
+                  <FiArrowUpRight
+                    size={13}
+                    className="opacity-0 -translate-x-1 transition-all duration-300 group-hover:opacity-100 group-hover:translate-x-0 text-[var(--accent)]"
+                  />
+                </a>
+              </li>
+            ))}
+            <li>
+              <a
+                href={`mailto:${CONTACT_EMAIL}`}
+                className="text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors break-all"
+              >
+                Email
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div className="col-span-2 md:col-span-2 flex md:justify-end items-start">
+          <BackToTopSeal />
+        </div>
+      </div>
+
+      <div className="relative z-[3] mt-16 md:mt-24 px-2">
+        <FooterWordmark />
+      </div>
+
+      {/* Sunset over the ridges */}
+      <div aria-hidden className="relative z-[1] -mt-[4vw] h-[200px] sm:h-[260px] md:h-[320px]">
+        <div className="absolute inset-x-0 top-0 flex justify-center">
+          <motion.div
+            className="w-[52vw] sm:w-[38vw] max-w-[440px] aspect-square rounded-full"
+            style={{
+              y: sunY,
+              scale: sunScale,
+              background: "radial-gradient(circle at 50% 40%, #f2b552, #e9a23b 55%, #d9431f)",
+            }}
+          />
+        </div>
+        <svg
+          viewBox="0 0 1440 320"
+          preserveAspectRatio="none"
+          className="absolute inset-0 h-full w-full"
+        >
+          <motion.g style={{ y: farY }}>
+            <path d={ridgeFill(FAR_RIDGE)} fill="#3a2b22" />
+            {farPeaks.map(({ p, i }) => (
+              <path key={i} d={snowCap(p, FAR_RIDGE[i - 1], FAR_RIDGE[i + 1])} fill="#efe6d6" opacity="0.9" />
+            ))}
+          </motion.g>
+          <motion.g style={{ y: midY }}>
+            <path d={ridgeFill(MID_RIDGE)} fill="#1f2e25" />
+          </motion.g>
+          <path d={ridgeFill(FRONT_RIDGE)} fill="#060504" />
+        </svg>
+        <div className="absolute inset-x-0 bottom-0 z-10 px-6 pb-5 md:pb-6">
+          <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-2 md:gap-4 text-xs md:text-sm text-[#a1978a]">
+            <p>© {new Date().getFullYear()} Tejendra Dharikar</p>
+            <p className="flex items-center gap-2" suppressHydrationWarning>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#9fe0a8]" />
+              Nepal · {time || "--:--"} NPT
+            </p>
+            <p>Built with Next.js, Tailwind CSS &amp; Framer Motion</p>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+/* ---------- Opening curtain: name appears, then two panels wipe up to reveal the page ---------- */
+const INTRO_DELAY = 1.15;
+
+// Always rendered on first paint so server and client HTML match; with reduced motion
+// on, MotionConfig makes the wipe instant and the curtain removes itself straight away.
+function IntroCurtain() {
+  const [done, setDone] = useState(false);
+  if (done) return null;
+  const letters = "Tejendra.".split("");
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-[100]">
+      <motion.div
+        className="absolute inset-0 bg-[#d9431f]"
+        initial={{ y: "0%" }}
+        animate={{ y: "-100%" }}
+        transition={{ delay: INTRO_DELAY - 0.05, duration: 0.9, ease: [0.76, 0, 0.24, 1] }}
+        onAnimationComplete={() => setDone(true)}
+      />
+      <motion.div
+        className="absolute inset-0 grid place-items-center bg-[#12100e] text-[#f1ebe0]"
+        initial={{ y: "0%" }}
+        animate={{ y: "-100%" }}
+        transition={{ delay: INTRO_DELAY - 0.2, duration: 0.85, ease: [0.76, 0, 0.24, 1] }}
+      >
+        <p
+          className="overflow-hidden text-[clamp(3rem,10vw,7rem)] italic leading-none pb-2"
+          style={{ fontFamily: "var(--font-display)" }}
+        >
+          {letters.map((char, i) => (
+            <motion.span
+              key={i}
+              className={`inline-block ${char === "." ? "text-[#ef6a43]" : ""}`}
+              initial={{ y: "110%", rotateX: -80 }}
+              animate={{ y: "0%", rotateX: 0 }}
+              transition={{ delay: 0.1 + i * 0.045, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+              style={{ transformPerspective: 500, transformOrigin: "50% 100%" }}
+            >
+              {char}
+            </motion.span>
+          ))}
+        </p>
+      </motion.div>
+    </div>
+  );
+}
+
+/* ---------- Soft cursor ring that trails the pointer and swells over links (fine pointers only) ---------- */
+const finePointerQuery = "(pointer: fine)";
+
+function CustomCursor() {
+  const enabled = useSyncExternalStore(
+    (callback) => {
+      const mql = window.matchMedia(finePointerQuery);
+      mql.addEventListener("change", callback);
+      return () => mql.removeEventListener("change", callback);
+    },
+    () => window.matchMedia(finePointerQuery).matches,
+    () => false,
+  );
+  const reduce = useReducedMotion();
+  const x = useMotionValue(-100);
+  const y = useMotionValue(-100);
+  const ringX = useSpring(x, { stiffness: 320, damping: 28, mass: 0.5 });
+  const ringY = useSpring(y, { stiffness: 320, damping: 28, mass: 0.5 });
+  const [hovering, setHovering] = useState(false);
+  const [pressed, setPressed] = useState(false);
+
+  useEffect(() => {
+    if (!enabled || reduce) return;
+    const move = (e: PointerEvent) => {
+      x.set(e.clientX);
+      y.set(e.clientY);
+      const target = e.target as Element | null;
+      setHovering(Boolean(target?.closest("a, button, input, textarea, [role='button']")));
+    };
+    const down = () => setPressed(true);
+    const up = () => setPressed(false);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("pointerup", up);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointerup", up);
+    };
+  }, [enabled, reduce, x, y]);
+
+  if (!enabled || reduce) return null;
+  return (
+    <>
+      <motion.div
+        aria-hidden
+        className="pointer-events-none fixed left-0 top-0 z-[90] rounded-full border border-white mix-blend-difference"
+        style={{ x: ringX, y: ringY, translateX: "-50%", translateY: "-50%" }}
+        animate={{
+          width: hovering ? 64 : 34,
+          height: hovering ? 64 : 34,
+          backgroundColor: hovering ? "rgba(255,255,255,1)" : "rgba(255,255,255,0)",
+          scale: pressed ? 0.8 : 1,
+        }}
+        transition={{ type: "spring", stiffness: 300, damping: 24 }}
+      />
+      <motion.div
+        aria-hidden
+        className="pointer-events-none fixed left-0 top-0 z-[91] w-1.5 h-1.5 rounded-full bg-white mix-blend-difference"
+        style={{ x, y, translateX: "-50%", translateY: "-50%" }}
+      />
+    </>
+  );
+}
+
+/* ---------- Number that counts up the first time it scrolls into view ---------- */
+function CountUp({ value }: { value: string }) {
+  const match = value.match(/^(\d+)(.*)$/);
+  const target = match ? Number(match[1]) : 0;
+  const suffix = match ? match[2] : "";
+  const hasNumber = match !== null;
+  // Years tick up over their last few values instead of from zero.
+  const count = useMotionValue(target > 1900 ? target - 27 : 0);
+  const text = useTransform(count, (v) => `${Math.round(v)}${suffix}`);
+  const ref = useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref, { once: true, amount: 0.6 });
+
+  useEffect(() => {
+    if (!hasNumber || !inView) return;
+    const controls = animate(count, target, { duration: 1.6, ease: [0.22, 1, 0.36, 1] });
+    return () => controls.stop();
+  }, [inView, hasNumber, count, target]);
+
+  if (!match) return <span>{value}</span>;
+  return <motion.span ref={ref}>{text}</motion.span>;
+}
+
+/* ---------- Section content that swings up from a 3D tilt as it scrolls into view ---------- */
+function SectionRise({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.35"] });
+  const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 30, mass: 0.4 });
+  const rotateX = useTransform(progress, [0, 1], [16, 0]);
+  const scale = useTransform(progress, [0, 1], [0.92, 1]);
+  const y = useTransform(progress, [0, 1], [110, 0]);
+  const opacity = useTransform(progress, [0, 0.6], [0.25, 1]);
+
+  return (
+    <motion.div
+      ref={ref}
+      className={className}
+      style={{ rotateX, scale, y, opacity, transformPerspective: 1600, transformOrigin: "50% 0%" }}
+    >
+      {children}
+    </motion.div>
   );
 }
 
@@ -450,23 +2902,33 @@ const heroTech: { name: string; icon: IconType; color: string }[] = [
   { name: "Tailwind CSS", icon: SiTailwindcss, color: "#06B6D4" },
 ];
 
-const stats: { label: string; value: string; tint: AccentTint }[] = [
-  { label: "Projects shipped", value: "5+", tint: "accent" },
-  { label: "Production client site", value: "1", tint: "accent-2" },
-  { label: "Promoted to full-time", value: "Jun 2026", tint: "accent-3" },
-  { label: "CSIT, Pokhara University", value: "2027", tint: "accent" },
+const stats: { label: string; value: string }[] = [
+  { label: "Projects shipped", value: "5+" },
+  { label: "Production client site", value: "1" },
+  { label: "Promoted to full-time", value: "Jun 2026" },
+  { label: "CSIT, Pokhara University", value: "2027" },
 ];
 
-const skillCategories: {
+type SkillColor = { bg: string; fg: string };
+
+type SkillCategory = {
   title: string;
   description: string;
   tint: AccentTint;
+  icon: IconType;
+  color: SkillColor;
+  focus: string[];
   items: { name: string; icon: IconType; color: string; fill?: string }[];
-}[] = [
+};
+
+const skillCategories: SkillCategory[] = [
   {
     title: "Frontend",
     description: "Interfaces that feel fast and stay maintainable.",
     tint: "accent-2",
+    icon: FiLayout,
+    focus: ["Component architecture", "Responsive, accessible UI", "Server state & forms"],
+    color: { bg: "#d9431f", fg: "#fbf3e6" },
     items: [
       { name: "React", icon: SiReact, color: "#61DAFB", fill: "#0e7490" },
       { name: "Next.js", icon: SiNextdotjs, color: "var(--text)" },
@@ -481,6 +2943,9 @@ const skillCategories: {
     title: "Backend",
     description: "REST APIs and services for production applications.",
     tint: "accent",
+    icon: FiServer,
+    focus: ["REST API design", "Schema validation", "ORM models & migrations"],
+    color: { bg: "#2f4a3a", fg: "#f1ebe0" },
     items: [
       { name: "Node.js", icon: SiNodedotjs, color: "#339933" },
       { name: "Express.js", icon: SiExpress, color: "var(--text)" },
@@ -494,6 +2959,9 @@ const skillCategories: {
     title: "Databases & Tools",
     description: "Storage, versioning, and the tools that keep teams in sync.",
     tint: "accent-3",
+    icon: FiDatabase,
+    focus: ["Relational & document data", "Git-based workflows", "Cloud & API tooling"],
+    color: { bg: "#e9a23b", fg: "#17130f" },
     items: [
       { name: "PostgreSQL", icon: SiPostgresql, color: "#4169E1" },
       { name: "MongoDB", icon: SiMongodb, color: "#47A248" },
@@ -515,6 +2983,8 @@ const experience: {
   projectLinkText?: string;
   projectHref?: string;
   period: string;
+  year: string;
+  short: string;
   tint: AccentTint;
   current?: boolean;
   points: string[];
@@ -529,6 +2999,8 @@ const experience: {
     current: true,
     projectLinkText: "yourOSHC",
     period: "Jun 2026 – Present",
+    year: "Now",
+    short: "Full-time · SkillPrompt",
     points: [
       "Built and maintained REST APIs using Express.js and Prisma ORM",
       "Developed new frontend pages and features with Next.js and TypeScript",
@@ -546,6 +3018,8 @@ const experience: {
     projectLinkText: "manjushreeayurvediccenter.com",
     projectHref: "https://manjushreeayurvediccenter.com/",
     period: "Jun 2026",
+    year: "Jun ’26",
+    short: "Freelance · Manjushree",
     points: [
       "Independently designed, built, and deployed a full production website with a public site and private admin panel",
       "Built the admin panel with complete CRUD for doctors and appointments",
@@ -561,6 +3035,8 @@ const experience: {
     tint: "accent-3",
     projectLinkText: "yourOSHC",
     period: "Jan 2026 – May 2026",
+    year: "Jan ’26",
+    short: "Intern · SkillPrompt",
     points: [
       "Completed a structured internship working hands-on with a production-level web application",
       "Built foundational experience with the team's tech stack and development workflow ahead of transitioning into a paid role",
@@ -573,6 +3049,8 @@ const experience: {
     icon: FaGraduationCap,
     tint: "accent",
     period: "2023 – 2027 (In Progress)",
+    year: "2023",
+    short: "CSIT · Pokhara Univ.",
     points: [],
   },
 ];
@@ -591,45 +3069,70 @@ const techIconMap: Record<
   "React Router": { icon: SiReactrouter, color: "#CA4245" },
 };
 
-const projects = [
+type ProjectArtKind = "clinic" | "records" | "chautari" | "network" | "store";
+
+const projects: {
+  title: string;
+  desc: string;
+  tag: string;
+  art: ProjectArtKind;
+  color: { bg: string; fg: string; ink: string };
+  stack: string[];
+  live: string | null;
+  github: string | null;
+}[] = [
   {
     title: "Manjushree Clinic",
     desc: "Full production website + admin dashboard for a healthcare clinic client — public site, appointment booking, admin CRUD for doctors and appointments.",
+    tag: "Client work",
+    art: "clinic",
+    color: { bg: "#2f4a3a", fg: "#f1ebe0", ink: "#e9a23b" },
     stack: ["Next.js", "Express.js", "Prisma", "PostgreSQL"],
     live: "https://manjushreeayurvediccenter.com/",
-    github: null as string | null,
+    github: null,
   },
   {
     title: "Campus Mate",
     desc: "Student management system web app for handling student records and administrative workflows.",
+    tag: "Web app",
+    art: "records",
+    color: { bg: "#d9431f", fg: "#fbf3e6", ink: "#17130f" },
     stack: ["TypeScript"],
-    live: null as string | null,
+    live: null,
     github: "https://github.com/TejendraDharikar/campusMate",
   },
   {
     title: "Chautari",
     desc: "Mini social media platform with a feed and user interaction features.",
+    tag: "Social",
+    art: "chautari",
+    color: { bg: "#e9a23b", fg: "#17130f", ink: "#2f4a3a" },
     stack: ["TypeScript"],
-    live: null as string | null,
+    live: null,
     github: "https://github.com/TejendraDharikar/chautari",
   },
   {
     title: "UniHub",
     desc: "Platform for university students to collaborate and share resources.",
+    tag: "Collaboration",
+    art: "network",
+    color: { bg: "#2b3a67", fg: "#f1ebe0", ink: "#ef6a43" },
     stack: ["TypeScript"],
-    live: null as string | null,
-    github: null as string | null,
+    live: null,
+    github: null,
   },
   {
     title: "E-Commerce Storefront",
     desc: "CRUD storefront application with product browsing, cart, and data-fetching handled through TanStack Query.",
+    tag: "E-commerce",
+    art: "store",
+    color: { bg: "#17130f", fg: "#f1ebe0", ink: "#ef6a43" },
     stack: ["TypeScript", "TanStack Query", "Tailwind CSS", "React Router"],
-    live: null as string | null,
-    github: null as string | null,
+    live: null,
+    github: null,
   },
 ];
 
-const nav = ["Me", "Skills", "Experience", "Projects", "Contact"];
 
 /* ---------- Page ---------- */
 export default function Home() {
@@ -641,6 +3144,44 @@ export default function Home() {
   );
   const active = useScrollSpy(sectionIds);
   const scrolled = useScrolled();
+  const { mx: heroMx, my: heroMy } = useParallax();
+  // Hero tips back into the distance as you scroll past it, and drifts against the cursor.
+  const { scrollY } = useScroll();
+  const heroOutY = useTransform(scrollY, [0, 800], [0, 160]);
+  const heroOutRotate = useTransform(scrollY, [0, 800], [0, 18]);
+  const heroOutScale = useTransform(scrollY, [0, 800], [1, 0.9]);
+  const heroOutOpacity = useTransform(scrollY, [0, 650], [1, 0]);
+  const heroDriftX = useSpring(useTransform(heroMx, [-0.5, 0.5], [16, -16]), { stiffness: 60, damping: 20 });
+  const heroDriftY = useSpring(useTransform(heroMy, [-0.5, 0.5], [10, -10]), { stiffness: 60, damping: 20 });
+
+  const skillsStackRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress: skillsProgressRaw } = useScroll({
+    target: skillsStackRef,
+    offset: ["start start", "end end"],
+  });
+  // Routed through a spring rather than used directly: Framer Motion silently
+  // hands ["start start","end end"] scroll progress off to the browser's
+  // native ScrollTimeline for hardware acceleration, which produces different
+  // (buggy, easing-affected) output than the JS path for custom multi-point
+  // useTransform breakpoints. A spring is never accelerated, so this keeps
+  // the math exact — and adds a touch of welcome inertia to the card swaps.
+  const skillsProgress = useSpring(skillsProgressRaw, {
+    stiffness: 300,
+    damping: 40,
+    mass: 0.4,
+  });
+
+  // Same treatment for the Experience book.
+  const bookRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress: bookProgressRaw } = useScroll({
+    target: bookRef,
+    offset: ["start start", "end end"],
+  });
+  const bookProgress = useSpring(bookProgressRaw, {
+    stiffness: 220,
+    damping: 38,
+    mass: 0.5,
+  });
 
   const toggleTheme = () => {
     const nextTheme = theme === "dark" ? "light" : "dark";
@@ -648,303 +3189,280 @@ export default function Home() {
     window.dispatchEvent(new Event(themeChangeEvent));
   };
 
-  const cardBase =
-    "bg-[var(--surface)] backdrop-blur-xl rounded-2xl transition-all duration-300 hover:shadow-[0_0_50px_-14px_var(--accent-soft-strong)]";
-
   return (
+    <MotionConfig reducedMotion="user">
     <div
       data-theme={theme}
-      className={`${display.variable} ${body.variable} font-body bg-[var(--bg)] text-[var(--text)] min-h-screen relative overflow-x-hidden`}
+      className={`${display.variable} ${body.variable} font-body bg-[var(--bg)] text-[var(--text)] min-h-screen relative`}
       style={{ fontFamily: "var(--font-body)" }}
     >
       <ScrollProgressBar />
-      <BackgroundAtmosphere theme={theme} />
       <NoiseOverlay />
-      <CursorGlow />
+      <IntroCurtain />
+      <CustomCursor />
 
       {/* Navbar */}
-      <header
-        className="fixed top-0 inset-x-0 z-50 flex justify-center px-4 transition-[padding] duration-300 ease-out"
-        style={{ paddingTop: scrolled ? "0.625rem" : "1.25rem" }}
-      >
-        <div className="relative w-full max-w-5xl">
-          <div
-            className="rounded-full p-[1px] shadow-[0_10px_40px_-15px_rgba(0,0,0,0.45)]"
-            style={{
-              backgroundImage:
-                "linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, transparent), color-mix(in srgb, var(--accent-2) 55%, transparent), color-mix(in srgb, var(--accent-3) 45%, transparent))",
-            }}
+      <header className="fixed top-0 inset-x-0 z-50 flex justify-center px-4 pt-3 md:pt-4">
+        <motion.div
+          className="relative w-full max-w-5xl"
+          initial={{ y: -40, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ delay: INTRO_DELAY + 0.1, duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <nav
+            className={`flex items-center justify-between gap-4 rounded-full border pl-5 md:pl-6 pr-2 py-2 transition-[background-color,border-color,box-shadow] duration-500 ${
+              scrolled || isOpen
+                ? "bg-[var(--nav-bg)] border-[var(--border)] backdrop-blur-xl shadow-[0_14px_40px_-22px_rgba(0,0,0,0.55)]"
+                : "bg-transparent border-transparent"
+            }`}
           >
-            <nav className="rounded-full bg-[var(--nav-bg)] backdrop-blur-xl">
-              <div
-                className={`flex items-center justify-between gap-4 px-3 md:px-4 transition-all duration-300 ${
-                  scrolled ? "py-2" : "py-2.5"
-                }`}
-              >
-                <a href="#me" className="flex items-center gap-2.5 shrink-0">
-                  <span
-                    className="flex h-9 w-9 items-center justify-center rounded-xl text-sm text-white shrink-0"
-                    style={{
-                      backgroundImage:
-                        "linear-gradient(135deg, var(--accent), var(--accent-3))",
-                      fontFamily: "var(--font-display)",
-                    }}
-                  >
-                    TD
-                  </span>
-                  <span
-                    className="hidden sm:inline text-lg tracking-wide text-[var(--text)]"
-                    style={{ fontFamily: "var(--font-display)" }}
-                  >
-                    TEJENDRA{" "}
-                    <span
-                      className="bg-clip-text text-transparent animate-gradient-shift"
-                      style={{
-                        backgroundImage:
-                          "linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3), var(--accent-2), var(--accent))",
-                      }}
+            <a
+              href="#me"
+              className="text-[1.65rem] leading-none italic shrink-0"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Tejendra<span className="text-[var(--accent)] not-italic">.</span>
+            </a>
+
+            <ul className="hidden md:flex items-center gap-1 text-sm">
+              {sectionIds.map((id) => {
+                const isActive = active === id;
+                return (
+                  <li key={id} className="relative">
+                    <a
+                      href={`#${id}`}
+                      className={`block px-3.5 lg:px-4 py-2 transition-colors ${
+                        isActive
+                          ? "text-[var(--text)]"
+                          : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                      }`}
                     >
-                      DHARIKAR
-                    </span>
-                  </span>
-                </a>
-
-                <ul className="hidden md:flex items-center gap-1 text-sm">
-                  {nav.map((item) => {
-                    const id = item.toLowerCase();
-                    const isActive = active === id;
-                    return (
-                      <li key={item} className="relative">
-                        <a
-                          href={`#${id}`}
-                          className={`relative z-10 block px-4 py-2 rounded-full transition-colors ${
-                            isActive
-                              ? "text-white"
-                              : "text-[var(--text-secondary)] hover:text-[var(--text)]"
-                          }`}
-                        >
-                          {item}
-                        </a>
-                        {isActive && (
-                          <motion.span
-                            layoutId="nav-pill"
-                            className="absolute inset-0 rounded-full"
-                            style={{
-                              backgroundImage:
-                                "linear-gradient(135deg, var(--accent), var(--accent-2))",
-                            }}
-                            transition={{
-                              type: "spring",
-                              stiffness: 380,
-                              damping: 30,
-                            }}
-                          />
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    className="p-2 text-xl rounded-full text-[var(--text)] hover:bg-[var(--surface-2)] hover:text-[var(--accent)] transition-colors"
-                    onClick={toggleTheme}
-                    aria-label={`Switch to ${theme === "dark" ? "day" : "night"} mode`}
-                    aria-pressed={theme === "light"}
-                    title={`Switch to ${theme === "dark" ? "day" : "night"} mode`}
-                  >
-                    <AnimatePresence mode="wait" initial={false}>
+                      {navLabels[id]}
+                    </a>
+                    {isActive && (
                       <motion.span
-                        key={theme}
-                        initial={{ rotate: -90, opacity: 0 }}
-                        animate={{ rotate: 0, opacity: 1 }}
-                        exit={{ rotate: 90, opacity: 0 }}
-                        transition={{ duration: 0.2 }}
-                        className="inline-block"
-                      >
-                        {theme === "dark" ? <FiSun /> : <FiMoon />}
-                      </motion.span>
-                    </AnimatePresence>
-                  </button>
+                        layoutId="nav-dot"
+                        className="absolute bottom-0 left-[calc(50%-3px)] w-1.5 h-1.5 rounded-full bg-[var(--accent)]"
+                        transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
 
-                  <button
-                    className="md:hidden p-2 text-xl rounded-full text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors"
-                    onClick={() => setIsOpen(!isOpen)}
-                    aria-label="Toggle navigation menu"
-                    aria-expanded={isOpen}
+            <div className="flex items-center gap-1.5">
+              <motion.button
+                type="button"
+                whileHover={{ rotate: 25 }}
+                whileTap={{ scale: 0.9 }}
+                className="grid place-items-center w-10 h-10 rounded-full border border-[var(--border-strong)] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                onClick={toggleTheme}
+                aria-label={`Switch to ${theme === "dark" ? "day" : "night"} mode`}
+                aria-pressed={theme === "light"}
+                title={`Switch to ${theme === "dark" ? "day" : "night"} mode`}
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={theme}
+                    initial={{ rotate: -90, opacity: 0, scale: 0.5 }}
+                    animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                    exit={{ rotate: 90, opacity: 0, scale: 0.5 }}
+                    transition={{ duration: 0.25 }}
+                    className="inline-block"
                   >
-                    <motion.span
-                      animate={{ rotate: isOpen ? 90 : 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="inline-block"
-                    >
-                      {isOpen ? <FiX /> : <FiMenu />}
-                    </motion.span>
-                  </button>
-                </div>
-              </div>
-            </nav>
-          </div>
+                    {theme === "dark" ? <FiSun /> : <FiMoon />}
+                  </motion.span>
+                </AnimatePresence>
+              </motion.button>
+
+              <a
+                href="#contact"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-[var(--text)] text-[var(--bg)] pl-4 pr-3 py-2.5 text-sm font-medium transition-transform hover:-translate-y-0.5"
+              >
+                Let&apos;s talk <FiArrowUpRight />
+              </a>
+
+              <button
+                className="md:hidden grid place-items-center w-10 h-10 text-lg rounded-full bg-[var(--text)] text-[var(--bg)]"
+                onClick={() => setIsOpen(!isOpen)}
+                aria-label="Toggle navigation menu"
+                aria-expanded={isOpen}
+              >
+                {isOpen ? <FiX /> : <FiMenu />}
+              </button>
+            </div>
+          </nav>
 
           <AnimatePresence>
             {isOpen && (
               <motion.div
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="md:hidden absolute inset-x-0 top-[calc(100%+0.75rem)] rounded-3xl border border-[var(--border)] bg-[var(--nav-bg)] backdrop-blur-xl shadow-[0_15px_45px_-15px_rgba(0,0,0,0.5)] overflow-hidden"
+                initial={{ opacity: 0, y: -12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -12, scale: 0.98 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                style={{ transformOrigin: "top" }}
+                className="md:hidden absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-[28px] border border-[var(--border)] bg-[var(--nav-bg)] backdrop-blur-xl shadow-[0_24px_60px_-24px_rgba(0,0,0,0.6)] px-6 py-3"
               >
-                <div className="flex flex-col p-2">
-                  {nav.map((item) => (
-                    <a
-                      key={item}
-                      href={`#${item.toLowerCase()}`}
-                      className="px-4 py-3 rounded-2xl text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors"
-                      onClick={() => setIsOpen(false)}
+                {sectionIds.map((id, i) => (
+                  <motion.a
+                    key={id}
+                    href={`#${id}`}
+                    onClick={() => setIsOpen(false)}
+                    initial={{ opacity: 0, x: -12 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: 0.04 * i, duration: 0.3 }}
+                    className="flex items-baseline gap-4 py-3 border-b border-[var(--border)] last:border-0"
+                  >
+                    <span className="text-xs text-[var(--text-muted)] w-5">0{i + 1}</span>
+                    <span
+                      className={`text-3xl ${active === id ? "italic" : ""}`}
+                      style={{ fontFamily: "var(--font-display)" }}
                     >
-                      {item}
-                    </a>
-                  ))}
-                </div>
+                      {navLabels[id]}
+                    </span>
+                    {active === id && (
+                      <span className="ml-auto self-center w-2 h-2 rounded-full bg-[var(--accent)]" />
+                    )}
+                  </motion.a>
+                ))}
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
+        </motion.div>
       </header>
 
       {/* Intro */}
       <section
         id="me"
-        className="relative min-h-screen flex items-center px-6 pt-28 pb-16"
+        className="sec sec-me min-h-screen flex flex-col justify-center px-6 pt-32 pb-48 sm:pb-60 lg:pb-64 overflow-hidden"
       >
-        <div className="max-w-5xl mx-auto w-full">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="inline-flex items-center gap-2 mb-6 px-4 py-1.5 rounded-full border border-[var(--border-strong)] text-xs tracking-widest uppercase text-[var(--text-secondary)]"
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--accent)] opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--accent)]" />
-            </span>
-            Fullstack developer — Nepal
-          </motion.div>
+        <HeroSun />
+        <HeroMountains mx={heroMx} nextBg="var(--bg-skills)" />
 
-          <motion.h1
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              delay: 0.25,
-              duration: 0.7,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="text-6xl md:text-8xl leading-[0.95] mb-8 text-left"
-          >
-            <span className="block text-base md:text-lg tracking-[0.2em] uppercase text-[var(--text-secondary)] mb-4 font-body">
-              Tejendra Dharikar
-            </span>
-            <span style={{ fontFamily: "var(--font-display)" }}>
-              BUILDING THINGS
-              <br />
-              THAT{" "}
-            <span
-              className="bg-clip-text text-transparent animate-gradient-shift"
-              style={{
-                backgroundImage:
-                  "linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3))",
-              }}
-            >
-              HOLD TOGETHER
-            </span>
-            </span>
-          </motion.h1>
+        <a
+          href="#skills"
+          aria-label="Scroll to skills"
+          className="group hidden lg:block absolute z-[3] top-[16%] right-[5%]"
+        >
+          <RotatingSeal mx={heroMx} my={heroMy} />
+        </a>
 
+        <motion.div
+          className="relative z-[2] max-w-6xl mx-auto w-full"
+          style={{
+            y: heroOutY,
+            rotateX: heroOutRotate,
+            scale: heroOutScale,
+            opacity: heroOutOpacity,
+            x: heroDriftX,
+            translateY: heroDriftY,
+            transformPerspective: 1200,
+            transformOrigin: "50% 0%",
+          }}
+        >
           <motion.p
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.45, duration: 0.6 }}
-            className="text-lg md:text-xl max-w-xl text-[var(--text-secondary)] leading-relaxed mb-10"
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: INTRO_DELAY + 0.15, duration: 0.7 }}
+            className="flex items-center gap-4 text-sm md:text-base text-[var(--text-secondary)] mb-6 md:mb-8"
           >
-            I work across TypeScript, Next.js, Express.js, Prisma ORM, MySQL and
-            PostgreSQL — building APIs and interfaces for products real users
-            rely on. I&apos;ve shipped a full production site for a paying
-            client, and I currently build backend and frontend features on a
-            live product at SkillPrompt.
+            <span className="h-px w-10 md:w-16 bg-[var(--accent)]" />
+            Tejendra Dharikar — fullstack developer, Nepal
           </motion.p>
 
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6, duration: 0.6 }}
-            className="flex flex-wrap items-center gap-4"
+          <h1
+            className="text-[clamp(3.3rem,10.5vw,9.5rem)] leading-[0.9] tracking-[-0.02em] mb-8 md:mb-10"
+            style={{ fontFamily: "var(--font-display)" }}
           >
-            <Magnetic
-              href="#contact"
-              className="group relative inline-flex items-center gap-2 px-8 py-3 rounded-full text-white font-medium shadow-lg overflow-hidden"
-              style={{
-                backgroundImage:
-                  "linear-gradient(135deg, var(--accent), var(--accent-2) 55%, var(--accent-3))",
-                boxShadow: "0 8px 30px -10px var(--accent-soft-strong)",
-              }}
+            <span className="block">
+              <SplitText3D text="Building things" delay={INTRO_DELAY + 0.25} />
+            </span>
+            <span className="block">
+              <SplitText3D text="that" delay={INTRO_DELAY + 0.6} />{" "}
+              <SplitText3D
+                text="hold together."
+                delay={INTRO_DELAY + 0.75}
+                className="italic text-[var(--accent)]"
+              />
+            </span>
+          </h1>
+
+          <div className="flex flex-col gap-8">
+            <motion.p
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: INTRO_DELAY + 1.1, duration: 0.7 }}
+              className="text-base md:text-lg max-w-xl text-[var(--text-secondary)] leading-relaxed"
             >
-              <span className="shimmer-sweep pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/35 to-transparent" />
-              <span className="relative z-10 inline-flex items-center gap-2">
-                Get in touch <FiArrowUpRight />
-              </span>
-            </Magnetic>
-            <Magnetic
-              href="#projects"
-              className="inline-flex items-center gap-2 px-8 py-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] backdrop-blur-md text-[var(--text)] hover:border-[var(--accent-2)] transition-colors"
+              I work across TypeScript, Next.js, Express.js, Prisma ORM, MySQL
+              and PostgreSQL — building APIs and interfaces for products real
+              users rely on. I&apos;ve shipped a full production site for a
+              paying client, and I currently build backend and frontend features
+              on a live product at SkillPrompt.
+            </motion.p>
+
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: INTRO_DELAY + 1.25, duration: 0.7 }}
+              className="flex flex-wrap items-center gap-6 shrink-0"
             >
-              View projects
-            </Magnetic>
-          </motion.div>
+              <Magnetic
+                href="#contact"
+                className="group inline-flex items-center gap-3 pl-6 pr-1.5 py-1.5 rounded-full bg-[var(--text)] text-[var(--sec-bg)] font-medium"
+              >
+                Get in touch
+                <span className="grid place-items-center w-10 h-10 rounded-full bg-[var(--accent)] text-white transition-transform duration-300 group-hover:rotate-45">
+                  <FiArrowUpRight />
+                </span>
+              </Magnetic>
+              <a
+                href="#projects"
+                className="group inline-flex items-center gap-2 font-medium text-[var(--text)]"
+              >
+                <span className="relative">
+                  View work
+                  <span className="absolute left-0 -bottom-1 h-px w-full bg-current origin-right transition-transform duration-300 group-hover:scale-x-0" />
+                </span>
+                <FiArrowDown className="transition-transform duration-300 group-hover:translate-y-1" />
+              </a>
+            </motion.div>
+          </div>
 
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ delay: 0.9, duration: 0.8 }}
+            transition={{ delay: INTRO_DELAY + 1.5, duration: 0.8 }}
+            className="md:max-w-[62%] lg:max-w-[58%]"
           >
             <TechMarquee items={heroTech} />
           </motion.div>
-        </div>
-
-        <motion.a
-          href="#skills"
-          aria-label="Scroll to skills"
-          className="hidden md:flex absolute bottom-10 left-1/2 -translate-x-1/2 flex-col items-center gap-2 text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
-          animate={{ y: [0, 8, 0] }}
-          transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
-        >
-          <span className="text-xs tracking-widest uppercase">Scroll</span>
-          <FiChevronDown size={18} />
-        </motion.a>
+        </motion.div>
       </section>
 
       {/* Stats strip */}
-      <section className="border-t border-[var(--border)] px-6 py-10">
+      <section className="sec sec-skills px-6 pt-10 pb-6">
         <motion.div
           variants={stagger}
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true }}
-          className="max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8"
+          className="relative z-[2] max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-px bg-[var(--border)] border border-[var(--border)] rounded-3xl overflow-hidden"
         >
           {stats.map((s) => (
-            <motion.div key={s.label} variants={fadeInUp} className="text-left">
+            <motion.div
+              key={s.label}
+              variants={flipCell}
+              className="bg-[var(--sec-bg)] p-5 md:p-7"
+            >
               <p
-                className="text-3xl md:text-4xl mb-1"
-                style={{
-                  fontFamily: "var(--font-display)",
-                  color: `var(--${s.tint})`,
-                }}
+                className="text-4xl md:text-5xl leading-none text-[var(--accent)]"
+                style={{ fontFamily: "var(--font-display)" }}
               >
-                {s.value}
+                <CountUp value={s.value} />
               </p>
-              <p className="text-xs md:text-sm text-[var(--text-muted)] tracking-wide">
+              <p className="mt-3 text-xs md:text-sm text-[var(--text-muted)]">
                 {s.label}
               </p>
             </motion.div>
@@ -952,486 +3470,223 @@ export default function Home() {
         </motion.div>
       </section>
 
-      {/* Skills */}
-      <section
-        id="skills"
-        className="py-28 border-t border-[var(--border)] px-6"
-      >
-        <div className="max-w-6xl mx-auto">
-          <motion.p
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="text-sm tracking-widest uppercase text-[var(--accent-2)] mb-3"
-          >
-            What I work with
-          </motion.p>
-          <motion.h2
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="text-4xl md:text-5xl mb-14"
-            style={{ fontFamily: "var(--font-display)" }}
-          >
-            Skills
-          </motion.h2>
-
-          <motion.div
-            variants={stagger}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="grid md:grid-cols-3 gap-6"
-          >
-            {skillCategories.map((skill) => (
-              <motion.div key={skill.title} variants={riseIn}>
-                <GradientBorder tint={skill.tint} className="h-full">
-                  <SpotlightCard
-                    tint={skill.tint}
-                    whileHover={{ y: -4 }}
-                    className={`${cardBase} p-8 h-full`}
-                  >
-                    <span
-                      className="inline-block w-8 h-1 rounded-full mb-4"
-                      style={{ backgroundImage: tintGradient[skill.tint] }}
-                    />
-                    <h3
-                      className="text-2xl mb-2 text-[var(--text)]"
-                      style={{ fontFamily: "var(--font-display)" }}
-                    >
-                      {skill.title}
-                    </h3>
-                    <p className="text-sm text-[var(--text-muted)] mb-6 leading-relaxed">
-                      {skill.description}
-                    </p>
-                    <div className="flex flex-wrap gap-2.5">
-                      {skill.items.map((item) => (
-                        <TechChip
-                          key={item.name}
-                          name={item.name}
-                          icon={item.icon}
-                          color={item.color}
-                          fill={item.fill}
-                          className="px-3 py-1.5 text-xs text-[var(--text-secondary)]"
-                        />
-                      ))}
-                    </div>
-                  </SpotlightCard>
-                </GradientBorder>
-              </motion.div>
-            ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Experience */}
-      <section
-        id="experience"
-        className="py-28 border-t border-[var(--border)] px-6"
-      >
-        <div className="max-w-5xl mx-auto">
-          <motion.p
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="text-sm tracking-widest uppercase text-[var(--accent)] mb-3"
-          >
-            Where I&apos;ve worked &amp; studied
-          </motion.p>
-          <motion.h2
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="text-4xl md:text-5xl mb-14"
-            style={{ fontFamily: "var(--font-display)" }}
-          >
-            Experience
-          </motion.h2>
-
-          <div className="relative pl-8 md:pl-12 space-y-10 ml-4 md:ml-0">
-            <motion.div
-              className="absolute left-0 top-0 bottom-0 w-[2px] origin-top rounded-full"
-              style={{
-                backgroundImage:
-                  "linear-gradient(to bottom, var(--accent), var(--accent-2), var(--accent-3))",
-              }}
-              initial={{ scaleY: 0 }}
-              whileInView={{ scaleY: 1 }}
-              viewport={{ once: true }}
-              transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
-            />
-
-            {experience.map((job) => (
-              <div key={job.role + job.org} className="relative">
-                <div className="absolute top-6 -left-[2.95rem] md:-left-[3.95rem] z-10">
-                  {job.current && (
-                    <span
-                      className="absolute inset-0 rounded-full animate-ping opacity-50"
-                      style={{ backgroundImage: tintGradient[job.tint] }}
-                    />
-                  )}
-                  <div
-                    className="relative w-10 h-10 rounded-full flex items-center justify-center text-white"
-                    style={{
-                      backgroundImage: tintGradient[job.tint],
-                      boxShadow: `0 0 24px -6px var(--${job.tint}-soft-strong, var(--accent-soft-strong))`,
-                    }}
-                  >
-                    <job.icon size={17} />
-                  </div>
-                </div>
-
-                <motion.div
-                  variants={riseIn}
+      {/* Skills: a pinned deck — scrolling throws the top card away to reveal the next */}
+      <section id="skills" className="sec sec-skills pb-20 sm:pb-28 md:pb-36">
+        <div
+          ref={skillsStackRef}
+          className="relative"
+          style={{ height: `${skillCategories.length * 100}vh` }}
+        >
+          <div className="sticky top-0 h-screen isolate flex flex-col items-center justify-center overflow-hidden px-6 pt-20 pb-10">
+            <SkillsBackdrop progress={skillsProgress} />
+            <div className="w-full max-w-5xl flex items-end justify-between gap-6 mb-5 md:mb-8">
+              <div>
+                <Eyebrow n="01">What I work with</Eyebrow>
+                <motion.h2
+                  variants={fadeInUp}
                   initial="hidden"
                   whileInView="visible"
                   viewport={{ once: true }}
-                  whileHover={{ x: 4 }}
+                  className="text-5xl md:text-7xl leading-none"
+                  style={{ fontFamily: "var(--font-display)" }}
                 >
-                  <GradientBorder tint={job.tint}>
-                    <SpotlightCard
-                      tint={job.tint}
-                      className={`${cardBase} p-8 md:p-10`}
-                    >
-                      <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
-                        <div>
-                          <h3
-                            className="text-2xl text-[var(--text)] mb-2"
-                            style={{ fontFamily: "var(--font-display)" }}
-                          >
-                            {job.role} — {job.org}
-                          </h3>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className="text-[11px] font-medium px-2.5 py-1 rounded-full tracking-wide"
-                              style={{
-                                backgroundColor: `var(--${job.tint}-soft)`,
-                                color: `var(--${job.tint})`,
-                              }}
-                            >
-                              {job.type}
-                            </span>
-                            {job.current && (
-                              <span
-                                className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full text-white"
-                                style={{
-                                  backgroundImage: tintGradient[job.tint],
-                                }}
-                              >
-                                <span className="relative flex h-1.5 w-1.5">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
-                                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-white" />
-                                </span>
-                                Current
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <span className="text-[var(--text-muted)] text-sm tracking-wider shrink-0">
-                          {job.period}
-                        </span>
-                      </div>
-                      {job.project && (
-                        <p
-                          className="text-sm italic mb-5 tracking-wide"
-                          style={{ color: `var(--${job.tint})` }}
-                        >
-                          {job.projectHref ? (
-                            <>
-                              {job.project}:{" "}
-                              <a
-                                href={job.projectHref}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="underline hover:text-[var(--text)]"
-                              >
-                                {job.projectLinkText}
-                              </a>
-                            </>
-                          ) : (
-                            `${job.project}: ${job.projectLinkText}`
-                          )}
-                        </p>
-                      )}
-                      <ul className="text-[var(--text-secondary)] space-y-3 list-disc list-inside text-sm leading-relaxed">
-                        {job.points.map((point) => (
-                          <li key={point}>{point}</li>
-                        ))}
-                      </ul>
-                    </SpotlightCard>
-                  </GradientBorder>
-                </motion.div>
+                  Skills
+                </motion.h2>
               </div>
-            ))}
+              <div className="flex flex-col items-end gap-3 pb-1">
+                <SkillCounter progress={skillsProgress} />
+                <div className="hidden md:flex items-center gap-2.5">
+                  {skillCategories.map((skill, i) => (
+                    <StackProgressDot
+                      key={skill.title}
+                      index={i}
+                      total={skillCategories.length}
+                      color={skill.color.bg}
+                      scrollYProgress={skillsProgress}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div
+              className="relative w-full max-w-5xl h-[min(600px,calc(100svh-12rem))] md:h-[min(620px,calc(100svh-12.5rem))]"
+              style={{ perspective: 1800 }}
+            >
+              <div className="absolute inset-x-0 top-0 bottom-10">
+                {skillCategories.map((skill, i) => (
+                  <SkillStackCard
+                    key={skill.title}
+                    skill={skill}
+                    next={skillCategories[i + 1]}
+                    index={i}
+                    total={skillCategories.length}
+                    scrollYProgress={skillsProgress}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="md:hidden flex items-center gap-2.5 mt-6">
+              {skillCategories.map((skill, i) => (
+                <StackProgressDot
+                  key={skill.title}
+                  index={i}
+                  total={skillCategories.length}
+                  color={skill.color.bg}
+                  scrollYProgress={skillsProgress}
+                />
+              ))}
+            </div>
           </div>
         </div>
+        <ShapeDivider variant="waves" fill="var(--bg-experience)" />
+      </section>
+
+      {/* Experience: a book that opens, turns a page per chapter, and closes */}
+      <section id="experience" className="sec sec-experience pb-20 sm:pb-28 md:pb-36">
+        <div
+          ref={bookRef}
+          className="relative"
+          style={{ height: `${(experience.length + 2) * 75 + 100}vh` }}
+        >
+          <div className="sticky top-0 h-screen isolate flex flex-col items-center justify-center overflow-hidden px-6 pt-24 pb-2">
+            <ExperienceBook progress={bookProgress} />
+          </div>
+        </div>
+        <ShapeDivider variant="peaks" fill="var(--bg-projects)" />
       </section>
 
       {/* Projects */}
       <section
         id="projects"
-        className="py-28 border-t border-[var(--border)] px-6"
+        className="sec sec-projects pt-24 md:pt-32 pb-40 md:pb-52 px-6 overflow-x-clip"
       >
-        <div className="max-w-6xl mx-auto">
-          <motion.p
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="text-sm tracking-widest uppercase text-[var(--accent-3)] mb-3"
-          >
-            Selected work
-          </motion.p>
-          <motion.h2
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="text-4xl md:text-5xl mb-14"
-            style={{ fontFamily: "var(--font-display)" }}
-          >
-            Projects
-          </motion.h2>
+        <ShapeDivider variant="curve" fill="var(--bg-contact)" />
+        <SectionRise className="relative z-[2] max-w-6xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 md:mb-16">
+            <div>
+              <Eyebrow n="03">Selected work</Eyebrow>
+              <motion.h2
+                variants={fadeInUp}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true }}
+                className="text-[clamp(3.2rem,9vw,7.5rem)] leading-[0.9] tracking-[-0.02em]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Things I&apos;ve <span className="italic text-[var(--accent)]">built</span>
+                <sup className="ml-2 text-2xl md:text-3xl text-[var(--text-muted)] align-super">
+                  ({String(projects.length).padStart(2, "0")})
+                </sup>
+              </motion.h2>
+            </div>
+            <motion.p
+              variants={fadeInUp}
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true }}
+              className="max-w-xs text-sm md:text-base text-[var(--text-secondary)] leading-relaxed"
+            >
+              A production build for a paying client, plus the apps I&apos;ve
+              made to learn, ship, and sharpen the stack.
+            </motion.p>
+          </div>
 
-          <motion.div
-            variants={stagger}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="grid md:grid-cols-2 gap-6"
-          >
-            {projects.map((proj, i) => {
-              const tints: AccentTint[] = ["accent", "accent-2", "accent-3"];
-              const tint = tints[i % tints.length];
-              return (
-                <motion.div key={proj.title} variants={riseIn}>
-                  <GradientBorder tint={tint} className="h-full">
-                    <SpotlightCard
-                      tint={tint}
-                      whileHover={{ y: -4 }}
-                      className={`${cardBase} overflow-hidden h-full flex flex-col`}
-                    >
-                      <div
-                        className="h-28 w-full flex items-center px-8"
-                        style={{
-                          backgroundImage: `linear-gradient(135deg, var(--${tint}-soft), transparent 70%), repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 14px)`,
-                        }}
-                      >
-                        <span
-                          className="text-5xl opacity-30 bg-clip-text text-transparent"
-                          style={{
-                            fontFamily: "var(--font-display)",
-                            backgroundImage: tintGradient[tint],
-                          }}
-                        >
-                          0{i + 1}
-                        </span>
-                      </div>
-                      <div className="p-8 flex flex-col flex-1">
-                        <h3
-                          className="text-2xl mb-3"
-                          style={{ fontFamily: "var(--font-display)" }}
-                        >
-                          {proj.title}
-                        </h3>
-                        <p className="text-[var(--text-secondary)] mb-5 leading-relaxed text-sm">
-                          {proj.desc}
-                        </p>
-                        <div className="flex flex-wrap gap-2 mb-6">
-                          {proj.stack.map((tech) => {
-                            const meta = techIconMap[tech];
-                            return meta ? (
-                              <TechChip
-                                key={tech}
-                                name={tech}
-                                icon={meta.icon}
-                                color={meta.color}
-                                fill={meta.fill}
-                                className="px-2.5 py-1 text-[11px] text-[var(--text-muted)] tracking-wide"
-                              />
-                            ) : (
-                              <span
-                                key={tech}
-                                className="px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--surface-2)] text-[11px] text-[var(--text-muted)] tracking-wide"
-                              >
-                                {tech}
-                              </span>
-                            );
-                          })}
-                        </div>
-                        <div className="flex gap-5 mt-auto">
-                          {proj.live && (
-                            <a
-                              href={proj.live}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="hover:text-[var(--text)] text-sm flex items-center gap-1.5 transition-colors"
-                              style={{ color: `var(--${tint})` }}
-                            >
-                              Live site <FaExternalLinkAlt size={11} />
-                            </a>
-                          )}
-                          {proj.github && (
-                            <a
-                              href={proj.github}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="hover:text-[var(--text)] text-sm flex items-center gap-1.5 transition-colors"
-                              style={{ color: `var(--${tint})` }}
-                            >
-                              GitHub <FaGithub size={13} />
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    </SpotlightCard>
-                  </GradientBorder>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        </div>
+          <FeaturedProject project={projects[0]} />
+          <ProjectIndex items={projects.slice(1)} />
+        </SectionRise>
       </section>
 
       {/* Contact */}
       <section
         id="contact"
-        className="py-28 border-t border-[var(--border)] px-6"
+        className="sec sec-contact pt-16 md:pt-20 pb-40 md:pb-52 px-6 overflow-hidden"
       >
-        <div className="max-w-3xl mx-auto text-left">
-          <motion.p
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="text-sm tracking-widest uppercase text-[var(--accent)] mb-3"
-          >
-            Get in touch
-          </motion.p>
-          <motion.h2
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="text-4xl md:text-5xl mb-6"
-            style={{ fontFamily: "var(--font-display)" }}
-          >
-            Contact
-          </motion.h2>
-          <motion.p
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="text-lg text-[var(--text-secondary)] mb-8"
-          >
-            Open to remote fullstack and backend roles. Reach out.
-          </motion.p>
+        <ShapeDivider variant="mountains" fill="var(--bg-footer)" />
+        <ContactMarquee />
 
-          <motion.div
-            variants={fadeInUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-          >
-            <Magnetic
-              href="/resume.pdf"
-              download
-              className="group relative inline-flex items-center gap-2 mb-10 px-7 py-3 rounded-full text-white font-medium overflow-hidden"
-              style={{
-                backgroundImage:
-                  "linear-gradient(135deg, var(--accent), var(--accent-2) 55%, var(--accent-3))",
-                boxShadow: "0 8px 30px -10px var(--accent-soft-strong)",
-              }}
+        <SectionRise className="relative z-[2] max-w-6xl mx-auto mt-16 md:mt-24 grid lg:grid-cols-[1fr_1.05fr] gap-14 lg:gap-16 items-start">
+          <div>
+            <Eyebrow n="04">Get in touch</Eyebrow>
+            <motion.h2
+              variants={fadeInUp}
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true }}
+              className="text-[clamp(2.8rem,6vw,4.75rem)] leading-[0.95] tracking-[-0.01em]"
+              style={{ fontFamily: "var(--font-display)" }}
             >
-              <span className="shimmer-sweep pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/35 to-transparent" />
-              <span className="relative z-10 inline-flex items-center gap-2">
-                <FaFileDownload /> Download resume
-              </span>
-            </Magnetic>
-          </motion.div>
+              Got a role or a project <span className="italic">in mind?</span>
+            </motion.h2>
+            <motion.p
+              variants={fadeInUp}
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true }}
+              className="mt-5 text-base md:text-lg text-[var(--text-secondary)] max-w-md leading-relaxed"
+            >
+              Open to remote fullstack and backend roles. Reach out — a short
+              note is plenty.
+            </motion.p>
 
-          <motion.div
-            variants={stagger}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="flex gap-4"
-          >
-            <motion.a
+            <motion.div
               variants={fadeInUp}
-              whileHover={{ y: -3 }}
-              href="mailto:tejendradharikar@gmail.com"
-              aria-label="Email"
-              className="p-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] backdrop-blur-md hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true }}
+              className="mt-8"
             >
-              <FaEnvelope size={20} />
-            </motion.a>
-            <motion.a
+              <AvailabilityCard />
+            </motion.div>
+
+            <motion.div
               variants={fadeInUp}
-              whileHover={{ y: -3 }}
-              href="https://github.com/TejendraDharikar"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="GitHub"
-              className="p-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] backdrop-blur-md hover:border-[var(--accent-2)] hover:text-[var(--accent-2)] transition-colors"
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true }}
+              className="mt-10"
             >
-              <FaGithub size={20} />
-            </motion.a>
-            <motion.a
+              <p className="text-xs uppercase tracking-[0.25em] text-[var(--text-muted)] mb-3">
+                Write to me
+              </p>
+              <CopyEmail />
+            </motion.div>
+
+            <motion.div
               variants={fadeInUp}
-              whileHover={{ y: -3 }}
-              href="https://www.linkedin.com/in/tejendra-dharikar/"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="LinkedIn"
-              className="p-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] backdrop-blur-md hover:border-[var(--accent-3)] hover:text-[var(--accent-3)] transition-colors"
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true }}
+              className="mt-10"
             >
-              <FaLinkedin size={20} />
-            </motion.a>
-            <motion.a
-              variants={fadeInUp}
-              whileHover={{ y: -3 }}
-              href="https://x.com/TejendraDharikr"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="X (Twitter)"
-              className="p-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] backdrop-blur-md hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
-            >
-              <FaXTwitter size={20} />
-            </motion.a>
-            <motion.a
-              variants={fadeInUp}
-              whileHover={{ y: -3 }}
-              href="https://www.instagram.com/tejendradharikar/"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Instagram"
-              className="p-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] backdrop-blur-md hover:border-[var(--accent-2)] hover:text-[var(--accent-2)] transition-colors"
-            >
-              <FaInstagram size={20} />
-            </motion.a>
-          </motion.div>
-        </div>
+              <Magnetic
+                href="/resume.pdf"
+                download
+                className="group inline-flex items-center gap-3 pl-6 pr-1.5 py-1.5 rounded-full bg-[var(--text)] text-[var(--sec-bg)] font-medium"
+              >
+                Download resume
+                <span className="grid place-items-center w-10 h-10 rounded-full bg-[#17130f] text-[#f1ebe0] transition-transform duration-300 group-hover:-rotate-12">
+                  <FaFileDownload size={15} />
+                </span>
+              </Magnetic>
+            </motion.div>
+          </div>
+
+          <div className="flex flex-col gap-14">
+            <Postcard />
+            <div>
+              <p className="text-xs uppercase tracking-[0.25em] text-[var(--text-muted)] mb-3">
+                Elsewhere
+              </p>
+              <SocialRows />
+            </div>
+          </div>
+        </SectionRise>
       </section>
 
-      <footer className="py-10 border-t border-[var(--border)] px-6">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-[var(--text-muted)]">
-          <p>© {new Date().getFullYear()} Tejendra Dharikar</p>
-          <p>Built with Next.js, Tailwind CSS &amp; Framer Motion</p>
-          <a
-            href="#me"
-            aria-label="Back to top"
-            className="p-2.5 rounded-full border border-[var(--border-strong)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
-          >
-            <FiArrowUp size={16} />
-          </a>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
+    </MotionConfig>
   );
 }
