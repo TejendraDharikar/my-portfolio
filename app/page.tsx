@@ -18,6 +18,8 @@ import {
 } from "framer-motion";
 import {
   Fragment,
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -53,12 +55,14 @@ import {
   FiZap,
 } from "react-icons/fi";
 import {
+  SiExpo,
   SiExpress,
   SiGithub,
   SiGnubash,
   SiMongodb,
   SiMysql,
   SiNextdotjs,
+  SiNx,
   SiNodedotjs,
   SiPostgresql,
   SiPostman,
@@ -67,7 +71,10 @@ import {
   SiReactquery,
   SiReacthookform,
   SiReactrouter,
+  SiShadcnui,
+  SiSocketdotio,
   SiTailwindcss,
+  SiTurborepo,
   SiTypescript,
   SiZod,
 } from "react-icons/si";
@@ -697,53 +704,15 @@ function TechMarquee({
   );
 }
 
-/* ---------- Breakpoints shared by a scroll-stack card and its progress dot ---------- */
-function stackBreakpoints<T>(
-  index: number,
-  total: number,
-  atRest: T,
-  entering: T,
-  exiting: T,
-) {
-  const step = 1 / total;
-  const half = step * 0.12;
-  const start = index * step;
-  const end = (index + 1) * step;
-  const isFirst = index === 0;
-  const isLast = index === total - 1;
-
-  if (isFirst) {
-    return {
-      input: [0, end - half, end + half],
-      output: [atRest, atRest, exiting],
-    };
-  }
-  if (isLast) {
-    return {
-      input: [start - half, start + half, 1],
-      output: [entering, atRest, atRest],
-    };
-  }
-  return {
-    input: [start - half, start + half, end - half, end + half],
-    output: [entering, atRest, atRest, exiting],
-  };
-}
-
-/* ---------- Deck behaviour: cards sit in a pile; scrolling throws the top card away to reveal the next ---------- */
-const DECK_WINDOW = 0.12;
-
+/* ---------- Deck behaviour: cards sit in a pile; scrolling throws the top card away to reveal the next ----------
+   Scroll only decides WHICH card is on top; the cards then spring to that resting pose on their own.
+   Mapping card poses straight to scroll left a card frozen half-thrown whenever scrolling stopped mid-swap. */
 const easeInOutCubic = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-function deckPosition(p: number, total: number) {
-  let position = 0;
-  for (let k = 0; k < total - 1; k++) {
-    const center = (k + 1) / total;
-    const t = (p - (center - DECK_WINDOW)) / (2 * DECK_WINDOW);
-    position += easeInOutCubic(Math.min(1, Math.max(0, t)));
-  }
-  return position;
+/** Which card is on top for a given scroll progress: each card owns an equal slice of the scroll. */
+function deckIndex(p: number, total: number) {
+  return Math.min(total - 1, Math.max(0, Math.floor(p * total)));
 }
 
 type DeckPose = {
@@ -753,11 +722,11 @@ type DeckPose = {
   rotate: number;
   opacity: number;
   brightness: number;
-  blur: number;
 };
 
-function deckPose(p: number, index: number, total: number): DeckPose {
-  const rel = index - deckPosition(p, total);
+/** Pose of card `index` when the deck sits at `pos` (0 = first card on top; fractional while animating). */
+function deckPose(pos: number, index: number): DeckPose {
+  const rel = index - pos;
   if (rel >= 0) {
     const depth = Math.min(rel, 2.5);
     return {
@@ -767,7 +736,6 @@ function deckPose(p: number, index: number, total: number): DeckPose {
       rotate: 0,
       opacity: rel > 2.4 ? 0 : 1,
       brightness: 1 - depth * 0.2,
-      blur: 0,
     };
   }
   const t = Math.min(1, -rel);
@@ -778,7 +746,6 @@ function deckPose(p: number, index: number, total: number): DeckPose {
     rotate: -t * 8,
     opacity: t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45,
     brightness: 1 + t * 0.1,
-    blur: t * 3,
   };
 }
 
@@ -821,24 +788,21 @@ function SkillStackCard({
   next,
   index,
   total,
-  scrollYProgress,
+  pos,
 }: {
   skill: SkillCategory;
   next?: SkillCategory;
   index: number;
   total: number;
-  scrollYProgress: MotionValue<number>;
+  pos: MotionValue<number>;
 }) {
-  const pose = (p: number) => deckPose(p, index, total);
-  const y = useTransform(scrollYProgress, (p) => pose(p).y);
-  const scale = useTransform(scrollYProgress, (p) => pose(p).scale);
-  const rotateX = useTransform(scrollYProgress, (p) => pose(p).rotateX);
-  const rotate = useTransform(scrollYProgress, (p) => pose(p).rotate);
-  const opacity = useTransform(scrollYProgress, (p) => pose(p).opacity);
-  const filter = useTransform(scrollYProgress, (p) => {
-    const { brightness, blur } = pose(p);
-    return `brightness(${brightness.toFixed(3)}) blur(${blur.toFixed(1)}px)`;
-  });
+  const y = useTransform(pos, (v) => deckPose(v, index).y);
+  const scale = useTransform(pos, (v) => deckPose(v, index).scale);
+  const rotateX = useTransform(pos, (v) => deckPose(v, index).rotateX);
+  const rotate = useTransform(pos, (v) => deckPose(v, index).rotate);
+  const opacity = useTransform(pos, (v) => deckPose(v, index).opacity);
+  // Brightness only (no blur): a blur filter on a full-size card is a heavy repaint on phones.
+  const filter = useTransform(pos, (v) => `brightness(${deckPose(v, index).brightness.toFixed(3)})`);
   const CategoryIcon = skill.icon;
 
   return (
@@ -870,7 +834,7 @@ function SkillStackCard({
       >
         <div className="h-full flex flex-col md:flex-row">
           <div
-            className="relative md:w-[42%] shrink-0 p-6 md:p-10 flex flex-col overflow-hidden rounded-[22px] m-2"
+            className="relative md:w-[42%] shrink-0 p-5 md:p-10 flex flex-col overflow-hidden rounded-[22px] m-2"
             style={{
               backgroundColor: skill.color.bg,
               color: skill.color.fg,
@@ -899,14 +863,14 @@ function SkillStackCard({
                 <CategoryIcon size={18} />
               </motion.span>
             </div>
-            <div className="relative mt-5 md:mt-auto">
+            <div className="relative mt-3 md:mt-auto">
               <h3
-                className="text-[2.6rem] md:text-6xl lg:text-[4.2rem] leading-[0.95] tracking-[-0.01em]"
+                className="text-[2.1rem] sm:text-[2.6rem] md:text-6xl lg:text-[4.2rem] leading-[0.95] tracking-[-0.01em]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 {skill.title}
               </h3>
-              <p className="mt-3 md:mt-4 text-sm md:text-base opacity-85 max-w-xs leading-relaxed">
+              <p className="mt-2 md:mt-4 text-sm md:text-base opacity-85 max-w-xs leading-relaxed max-md:[@media(max-height:720px)]:hidden">
                 {skill.description}
               </p>
             </div>
@@ -929,10 +893,10 @@ function SkillStackCard({
                     key={item.name}
                     whileHover={{ y: -6, rotateX: 10, rotateY: -10, scale: 1.04 }}
                     transition={{ type: "spring", stiffness: 300, damping: 18 }}
-                    className="group/tool relative flex items-center gap-2.5 md:gap-3 rounded-2xl border border-[#17130f]/10 bg-white/55 p-2.5 md:p-3 [@media(min-height:820px)]:lg:flex-col [@media(min-height:820px)]:lg:items-start [@media(min-height:820px)]:lg:p-4 hover:bg-white hover:shadow-[0_18px_30px_-18px_rgba(0,0,0,0.45)] transition-colors"
+                    className="group/tool relative flex items-center gap-2.5 md:gap-3 rounded-2xl border border-[#17130f]/10 bg-white/55 p-2 sm:p-2.5 md:p-3 [@media(min-height:820px)]:lg:flex-col [@media(min-height:820px)]:lg:items-start [@media(min-height:820px)]:lg:p-4 hover:bg-white hover:shadow-[0_18px_30px_-18px_rgba(0,0,0,0.45)] transition-colors"
                   >
                     <span
-                      className="grid place-items-center w-8 h-8 md:w-10 md:h-10 rounded-xl shrink-0 transition-transform duration-300 group-hover/tool:-rotate-12"
+                      className="grid place-items-center w-7 h-7 sm:w-8 sm:h-8 md:w-10 md:h-10 rounded-xl shrink-0 transition-transform duration-300 group-hover/tool:-rotate-12"
                       style={{ backgroundColor: `${brand}1f` }}
                     >
                       <item.icon className="w-4 h-4 md:w-5 md:h-5" style={{ color: brand }} />
@@ -963,7 +927,7 @@ function SkillStackCard({
               ))}
             </div>
 
-            <div className="mt-auto pt-3 flex items-center justify-between gap-3 text-xs md:text-sm text-[#7a7066]">
+            <div className="mt-auto pt-2 md:pt-3 flex items-center justify-between gap-3 text-xs md:text-sm text-[#7a7066]">
               <span className="md:hidden">{skill.items.length} tools</span>
               <span className="hidden md:block">Scroll to shuffle</span>
               {next ? (
@@ -1074,8 +1038,7 @@ function BackdropLayer({
   );
 }
 
-function SkillsBackdrop({ progress }: { progress: MotionValue<number> }) {
-  const pos = useTransform(progress, (p) => deckPosition(p, skillCategories.length));
+function SkillsBackdrop({ pos }: { pos: MotionValue<number> }) {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
       {skillCategories.map((skill, i) => (
@@ -1086,9 +1049,8 @@ function SkillsBackdrop({ progress }: { progress: MotionValue<number> }) {
 }
 
 /* Rolling "01 / 03" counter driven by the deck */
-function SkillCounter({ progress }: { progress: MotionValue<number> }) {
+function SkillCounter({ pos }: { pos: MotionValue<number> }) {
   const total = skillCategories.length;
-  const pos = useTransform(progress, (p) => deckPosition(p, total));
   const y = useTransform(pos, (v) => `${-v}em`);
   return (
     <span
@@ -1114,19 +1076,16 @@ function SkillCounter({ progress }: { progress: MotionValue<number> }) {
 /* ---------- Pill indicator showing which card in the stack is active ---------- */
 function StackProgressDot({
   index,
-  total,
   color,
-  scrollYProgress,
+  pos,
 }: {
   index: number;
-  total: number;
   color: string;
-  scrollYProgress: MotionValue<number>;
+  pos: MotionValue<number>;
 }) {
-  const opacityBp = stackBreakpoints(index, total, 1, 0.35, 0.35);
-  const widthBp = stackBreakpoints(index, total, 28, 8, 8);
-  const opacity = useTransform(scrollYProgress, opacityBp.input, opacityBp.output);
-  const width = useTransform(scrollYProgress, widthBp.input, widthBp.output);
+  const presence = useTransform(pos, (v) => Math.max(0, 1 - Math.abs(v - index)));
+  const opacity = useTransform(presence, [0, 1], [0.35, 1]);
+  const width = useTransform(presence, [0, 1], [8, 28]);
 
   return (
     <motion.span
@@ -1200,6 +1159,10 @@ function bookPosition(p: number, flips: number) {
 
 type Chapter = (typeof experience)[number];
 
+/* On phones the book is bound along the top, like a notepad: pages stack vertically and flip upward,
+   so the whole open spread fits a narrow screen. Every book part reads this to pick its layout. */
+const BookVertical = createContext(false);
+
 function LeatherGrain({ id }: { id: string }) {
   return (
     <svg aria-hidden className="absolute inset-0 w-full h-full opacity-50 mix-blend-overlay">
@@ -1223,6 +1186,7 @@ function MountainGlyph({ className = "" }: { className?: string }) {
 
 /* Leather board: outside of the front or back cover */
 function CoverOutside({ back = false }: { back?: boolean }) {
+  const vertical = useContext(BookVertical);
   return (
     <div
       className="absolute inset-0 overflow-hidden"
@@ -1239,8 +1203,8 @@ function CoverOutside({ back = false }: { back?: boolean }) {
       <div className="absolute inset-[22px] md:inset-[32px] rounded-[2px] border border-[#d9b26a]/35" />
 
       {back ? (
-        <div className="relative h-full flex flex-col items-center justify-center gap-5 text-center px-10">
-          <MountainGlyph className="w-14 md:w-16 opacity-80" />
+        <div className={`relative h-full flex flex-col items-center justify-center text-center px-10 ${vertical ? "gap-3" : "gap-5"}`}>
+          <MountainGlyph className={vertical ? "w-10 opacity-80" : "w-14 md:w-16 opacity-80"} />
           <p
             className="text-3xl md:text-4xl italic bg-clip-text text-transparent"
             style={{ fontFamily: "var(--font-display)", backgroundImage: GILT_TEXT }}
@@ -1252,14 +1216,14 @@ function CoverOutside({ back = false }: { back?: boolean }) {
           </p>
         </div>
       ) : (
-        <div className="relative h-full flex flex-col items-center justify-between text-center py-12 md:py-16 px-8">
+        <div className={`relative h-full flex flex-col items-center justify-between text-center px-8 ${vertical ? "py-8" : "py-12 md:py-16"}`}>
           <p className="text-[10px] md:text-[11px] tracking-[0.4em] uppercase opacity-80">
             Vol. I · 2023 — Present
           </p>
           <div className="flex flex-col items-center">
-            <MountainGlyph className="w-16 md:w-20 mb-5 opacity-90" />
+            <MountainGlyph className={vertical ? "w-10 mb-2 opacity-90" : "w-16 md:w-20 mb-5 opacity-90"} />
             <h3
-              className="text-[3.4rem] md:text-[5.2rem] leading-none italic bg-clip-text text-transparent"
+              className={`${vertical ? "text-[2.8rem]" : "text-[3.4rem] md:text-[5.2rem]"} leading-none italic bg-clip-text text-transparent`}
               style={{
                 fontFamily: "var(--font-display)",
                 backgroundImage: GILT_TEXT,
@@ -1268,7 +1232,7 @@ function CoverOutside({ back = false }: { back?: boolean }) {
             >
               Experience
             </h3>
-            <span className="my-4 h-px w-16 bg-[#d9b26a]/60" />
+            <span className={`${vertical ? "my-2" : "my-4"} h-px w-16 bg-[#d9b26a]/60`} />
             <p className="text-[10px] md:text-xs tracking-[0.35em] uppercase opacity-80">
               A working journal
             </p>
@@ -1299,32 +1263,37 @@ function Paper({
   inset?: boolean;
   children: React.ReactNode;
 }) {
-  const towardSpine = side === "right" ? "to right" : "to left";
+  const vertical = useContext(BookVertical);
+  // "left"/"right" is the page's place in the open book; in the vertical book that is top/bottom.
+  const towardSpine = vertical
+    ? side === "right" ? "to bottom" : "to top"
+    : side === "right" ? "to right" : "to left";
+  const edgeClass = vertical
+    ? `absolute inset-x-0 ${side === "right" ? "bottom-0" : "top-0"} h-[5px]`
+    : `absolute inset-y-0 ${side === "right" ? "right-0" : "left-0"} w-[5px]`;
+  const padding = vertical
+    ? side === "right" ? "px-5 pt-5 pb-2.5" : "px-5 pt-3.5 pb-4" // room at the spine for the wire binding
+    : `${side === "right" ? "pl-7 pr-6 md:pl-12 md:pr-11" : "pl-6 pr-7 md:pl-11 md:pr-12"} pt-5 md:pt-8 pb-4 md:pb-6`;
   const sheet = (
     <div
       className={`absolute ${inset ? "inset-[8px] rounded-[2px]" : "inset-0"} flex flex-col overflow-hidden`}
       style={{
         backgroundColor: BOOK_PAPER,
         color: BOOK_INK,
-        backgroundImage: `linear-gradient(${towardSpine}, rgba(70,45,20,0.32), rgba(70,45,20,0.1) 5%, transparent 13%), radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,0.55), transparent 60%), radial-gradient(80% 60% at ${side === "right" ? "85%" : "15%"} 100%, rgba(150,105,50,0.14), transparent 70%)`,
+        backgroundImage: `linear-gradient(${towardSpine}, rgba(70,45,20,0.32), rgba(70,45,20,0.1) 5%, transparent 13%), radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,0.55), transparent 60%), radial-gradient(80% 60% at ${side === "right" || vertical ? "85%" : "15%"} 100%, rgba(150,105,50,0.14), transparent 70%)`,
       }}
     >
       {!inset && (
         <div
           aria-hidden
-          className={`absolute inset-y-0 ${side === "right" ? "right-0" : "left-0"} w-[5px]`}
+          className={edgeClass}
           style={{
-            backgroundImage:
-              "repeating-linear-gradient(to right, #eadfc7 0 1px, #cbbd9c 1px 2px)",
+            backgroundImage: `repeating-linear-gradient(${vertical ? "to bottom" : "to right"}, #eadfc7 0 1px, #cbbd9c 1px 2px)`,
           }}
         />
       )}
-      <div
-        className={`relative flex-1 min-h-0 flex flex-col ${
-          side === "right" ? "pl-7 pr-6 md:pl-12 md:pr-11" : "pl-6 pr-7 md:pl-11 md:pr-12"
-        } pt-5 md:pt-8 pb-4 md:pb-6`}
-      >
-        {head && (
+      <div className={`relative flex-1 min-h-0 flex flex-col ${padding}`}>
+        {head && !vertical && (
           <p
             className={`mb-4 md:mb-6 text-[11px] md:text-xs italic tracking-wide opacity-55 ${
               side === "right" ? "text-right" : "text-left"
@@ -1335,7 +1304,7 @@ function Paper({
           </p>
         )}
         {children}
-        {folio !== undefined && (
+        {folio !== undefined && !vertical && (
           <p
             className={`mt-auto pt-3 text-sm opacity-55 ${side === "right" ? "text-right" : "text-left"}`}
             style={{ fontFamily: "var(--font-display)" }}
@@ -1357,9 +1326,14 @@ function Paper({
 }
 
 function CurrentStamp() {
+  const vertical = useContext(BookVertical);
   return (
     <motion.div
-      className="absolute right-3 top-14 md:right-8 md:top-16 w-[86px] h-[86px] md:w-[104px] md:h-[104px]"
+      className={
+        vertical
+          ? "absolute right-4 top-4 w-[72px] h-[72px]"
+          : "absolute right-3 top-14 md:right-8 md:top-16 w-[86px] h-[86px] md:w-[104px] md:h-[104px]"
+      }
       style={{ color: BOOK_RED, rotate: -14 }}
       initial={{ scale: 1.8, opacity: 0 }}
       whileInView={{ scale: 1, opacity: 0.85 }}
@@ -1386,7 +1360,7 @@ function CurrentStamp() {
 function ChapterProject({ job }: { job: Chapter }) {
   if (!job.project) return null;
   return (
-    <p className="text-[13px] md:text-sm mb-4 md:mb-5">
+    <p className="text-[13px] md:text-sm mb-2 md:mb-5">
       <span className="opacity-60">{job.project} — </span>
       {job.projectHref ? (
         <a
@@ -1410,6 +1384,48 @@ function ChapterProject({ job }: { job: Chapter }) {
 /* Left page of a spread: the chapter opener */
 function ChapterOpener({ job, n, inset = false }: { job: Chapter; n: number; inset?: boolean }) {
   const Icon = job.icon;
+  const vertical = useContext(BookVertical);
+  if (vertical) {
+    return (
+      <Paper side="left" inset={inset}>
+        {job.current && <CurrentStamp />}
+        <p className="text-[10px] tracking-[0.35em] uppercase opacity-60">Chapter</p>
+        {!job.current && (
+          <Icon
+            aria-hidden
+            className="absolute right-6 top-6 w-20 h-20 -rotate-12 opacity-[0.07]"
+          />
+        )}
+        <div className="flex items-end gap-3">
+          <p
+            className="text-[3.4rem] leading-[0.85] italic"
+            style={{ fontFamily: "var(--font-display)", color: BOOK_RED }}
+          >
+            {ROMAN[n]}
+          </p>
+          <span className="mb-2 flex items-center gap-2 opacity-35" style={{ color: BOOK_INK }}>
+            <span className="h-px w-8 bg-current" />
+            <span className="text-sm" style={{ fontFamily: "var(--font-display)" }}>❦</span>
+          </span>
+        </div>
+        <div className="mt-auto">
+          <div className="flex items-center gap-2 mb-1.5 text-[10px] tracking-[0.2em] uppercase opacity-70">
+            <Icon size={12} />
+            {job.type}
+          </div>
+          <h4 className="text-[1.4rem] leading-[1.05]" style={{ fontFamily: "var(--font-display)" }}>
+            {job.role}
+          </h4>
+          <div className="mt-1.5 flex items-baseline justify-between gap-3 text-[12.5px]">
+            <span className="opacity-75 truncate">{job.org}</span>
+            <span className="italic shrink-0" style={{ fontFamily: "var(--font-display)", fontSize: "1.15em" }}>
+              {job.period}
+            </span>
+          </div>
+        </div>
+      </Paper>
+    );
+  }
   return (
     <Paper side="left" folio={n * 2 + 1} head="Experience" inset={inset}>
       {job.current && <CurrentStamp />}
@@ -1445,35 +1461,9 @@ function ChapterOpener({ job, n, inset = false }: { job: Chapter; n: number; ins
 
 /* Right page of a spread: the chapter's notes */
 function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
-  const Icon = job.icon;
+  const vertical = useContext(BookVertical);
   return (
     <Paper side="right" folio={n * 2 + 2} head="Tejendra Dharikar">
-      {/* On phones the left page is off-screen, so the right page carries the heading too */}
-      <div className="md:hidden mb-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="text-[11px] tracking-[0.3em] uppercase opacity-60">
-            Chapter{" "}
-            <span className="italic text-base normal-case tracking-normal" style={{ fontFamily: "var(--font-display)", color: BOOK_RED }}>
-              {ROMAN[n]}
-            </span>
-          </p>
-          <p className="italic text-sm" style={{ fontFamily: "var(--font-display)" }}>
-            {job.period}
-          </p>
-        </div>
-        <h4 className="mt-2 text-[1.55rem] leading-[1.05]" style={{ fontFamily: "var(--font-display)" }}>
-          {job.role}
-        </h4>
-        <p className="mt-1 text-[13px] opacity-75 flex items-center gap-2">
-          <Icon size={13} /> {job.org} · {job.type}
-          {job.current && (
-            <span className="ml-1 px-2 py-0.5 rounded-full border text-[10px] uppercase tracking-wider" style={{ color: BOOK_RED, borderColor: BOOK_RED }}>
-              Now
-            </span>
-          )}
-        </p>
-      </div>
-
       <p
         className="hidden md:block text-2xl italic mb-5"
         style={{ fontFamily: "var(--font-display)" }}
@@ -1484,7 +1474,7 @@ function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
       <ChapterProject job={job} />
 
       {job.points.length > 0 ? (
-        <ol className="space-y-2.5 md:space-y-3.5 text-[13px] md:text-[15px] leading-relaxed">
+        <ol className={vertical ? "space-y-1.5 text-[12.5px] leading-snug [@media(max-height:700px)]:space-y-1 [@media(max-height:700px)]:text-[11.5px]" : "space-y-2.5 md:space-y-3.5 text-[13px] md:text-[15px] leading-relaxed"}>
           {job.points.map((point, i) => (
             <li key={point} className="flex gap-3">
               <span
@@ -1518,9 +1508,11 @@ function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
         </div>
       )}
 
-      <p className="mt-6 text-center text-lg opacity-40" style={{ fontFamily: "var(--font-display)" }}>
-        ❦
-      </p>
+      {!vertical && (
+        <p className="mt-6 text-center text-lg opacity-40" style={{ fontFamily: "var(--font-display)" }}>
+          ❦
+        </p>
+      )}
     </Paper>
   );
 }
@@ -1528,21 +1520,22 @@ function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
 /* One leaf of the book, hinged at the spine. Turning it rotates it 180° over to the left. */
 function BookLeaf({
   index,
-  flips,
-  progress,
+  pos,
   front,
   back,
   board = false,
 }: {
   index: number;
-  flips: number;
-  progress: MotionValue<number>;
+  pos: MotionValue<number>;
   front: React.ReactNode;
   back: React.ReactNode;
   board?: boolean;
 }) {
-  const f = useTransform(progress, (p) => bookFlip(p, index, flips));
-  const rotateY = useTransform(f, (v) => -180 * v);
+  const vertical = useContext(BookVertical);
+  // Leaf k turns while the book moves from page k to page k + 1.
+  const f = useTransform(pos, (v) => Math.min(1, Math.max(0, v - index)));
+  // Side-bound book: swing left around the spine. Top-bound book: swing up and over the top.
+  const turn = useTransform(f, (v) => (vertical ? 180 * v : -180 * v));
   const zIndex = useTransform(f, (v) => (v < 0.5 ? 200 - index : 100 + index));
   // Light comes from the upper left: a page darkens as it turns away, then brightens as it lands.
   const frontShade = useTransform(f, (v) => Math.min(1, v * 2) * 0.6);
@@ -1556,24 +1549,33 @@ function BookLeaf({
   const faceBase = "absolute inset-0 overflow-hidden";
   const hidden = { backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" } as const;
 
+  const outer = vertical ? "to top" : "to left";
+  const outerBack = vertical ? "to bottom" : "to right";
+  const radius = vertical
+    ? board ? ["2px 2px 10px 10px", "10px 10px 2px 2px"] : ["0 0 3px 3px", "3px 3px 0 0"]
+    : board ? ["2px 10px 10px 2px", "10px 2px 2px 10px"] : ["0 3px 3px 0", "3px 0 0 3px"];
+
   return (
     <motion.div
       className={
-        board
-          ? "absolute inset-y-0 left-1/2 w-1/2"
-          : "absolute top-[8px] bottom-[8px] left-1/2 w-[calc(50%-8px)]"
+        vertical
+          ? board
+            ? "absolute inset-x-0 top-1/2 h-1/2"
+            : "absolute left-[8px] right-[8px] top-1/2 h-[calc(50%-8px)]"
+          : board
+            ? "absolute inset-y-0 left-1/2 w-1/2"
+            : "absolute top-[8px] bottom-[8px] left-1/2 w-[calc(50%-8px)]"
       }
       style={{
-        rotateY,
+        ...(vertical ? { rotateX: turn, originY: 0 } : { rotateY: turn, originX: 0 }),
         zIndex,
-        originX: 0,
         transformPerspective: 2600,
         transformStyle: "preserve-3d",
       }}
     >
       <motion.div
         className={faceBase}
-        style={{ ...hidden, boxShadow, borderRadius: board ? "2px 10px 10px 2px" : "0 3px 3px 0" }}
+        style={{ ...hidden, boxShadow, borderRadius: radius[0] }}
       >
         {front}
         <motion.div
@@ -1581,13 +1583,18 @@ function BookLeaf({
           className="pointer-events-none absolute inset-0"
           style={{
             opacity: frontShade,
-            background: "linear-gradient(to left, rgba(25,14,6,0.8), rgba(25,14,6,0.2) 75%)",
+            background: `linear-gradient(${outer}, rgba(25,14,6,0.8), rgba(25,14,6,0.2) 75%)`,
           }}
         />
       </motion.div>
       <motion.div
         className={faceBase}
-        style={{ ...hidden, rotateY: 180, boxShadow, borderRadius: board ? "10px 2px 2px 10px" : "3px 0 0 3px" }}
+        style={{
+          ...hidden,
+          ...(vertical ? { rotateX: 180 } : { rotateY: 180 }),
+          boxShadow,
+          borderRadius: radius[1],
+        }}
       >
         {back}
         <motion.div
@@ -1595,7 +1602,7 @@ function BookLeaf({
           className="pointer-events-none absolute inset-0"
           style={{
             opacity: backShade,
-            background: "linear-gradient(to right, rgba(25,14,6,0.8), rgba(25,14,6,0.2) 75%)",
+            background: `linear-gradient(${outerBack}, rgba(25,14,6,0.8), rgba(25,14,6,0.2) 75%)`,
           }}
         />
       </motion.div>
@@ -1665,20 +1672,59 @@ function ChapterCounter({ pos, count }: { pos: MotionValue<number>; count: numbe
   );
 }
 
+/* Wire-o binding across the spine of the phone's top-bound book: pairs of metal loops through punched holes */
+const WIRE_LOOPS = 13;
+
+function WireBinding({ open }: { open: MotionValue<number> }) {
+  // Loops stand tall while the book is open and lie flatter against the closed cover.
+  const scaleY = useTransform(open, [0, 1], [0.7, 1]);
+  return (
+    <motion.div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-[6%] top-1/2 z-[300] -translate-y-1/2 flex justify-between"
+      style={{ scaleY }}
+    >
+      {Array.from({ length: WIRE_LOOPS }, (_, i) => (
+        <span key={i} className="relative flex gap-[3px]">
+          {[0, 1].map((j) => (
+            <span key={j} className="relative w-[4px] h-[16px]">
+              {/* punched holes the wire passes through, one in each page */}
+              <span className="absolute left-1/2 -top-[1px] -translate-x-1/2 w-[6px] h-[6px] rounded-full bg-[#1a120b]/60" />
+              <span className="absolute left-1/2 -bottom-[1px] -translate-x-1/2 w-[6px] h-[6px] rounded-full bg-[#1a120b]/60" />
+              <span
+                className="absolute inset-0 rounded-full"
+                style={{
+                  background: "linear-gradient(to right, #6f6a62 0%, #f3efe6 35%, #b9b2a4 60%, #4d4840 100%)",
+                  boxShadow: "0 2px 3px rgba(0,0,0,0.45)",
+                }}
+              />
+            </span>
+          ))}
+        </span>
+      ))}
+    </motion.div>
+  );
+}
+
 function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
   const chapters = [...experience].reverse();
   const count = chapters.length;
   const flips = count + 2; // front cover, one leaf per chapter, back cover
   const isDesktop = useIsDesktop();
+  const vertical = !isDesktop;
 
-  const pos = useTransform(progress, (p) => bookPosition(p, flips));
+  // Scroll decides which page the book is open at; the turn itself is a spring, so a page
+  // never stays half-turned when scrolling stops mid-turn.
+  const target = useMotionValue(0);
+  useMotionValueEvent(progress, "change", (p) => target.set(Math.round(bookPosition(p, flips))));
+  const pos = useSpring(target, { stiffness: 90, damping: 21 });
   const open = useTransform(pos, (v) => Math.min(1, v, flips - v));
-  // Center whatever is visible: the cover alone, the full spread (or, on phones, the right page), the back cover.
-  const x = useTransform(pos, (v) => {
+  // Center whatever is visible: the cover alone, the full spread, the back cover.
+  // (Sideways for the side-bound book, vertically for the phone's top-bound one.)
+  const shift = useTransform(pos, (v) => {
     const opening = Math.min(1, v);
     const closing = Math.max(0, v - (flips - 1));
-    const shift = isDesktop ? -25 * (1 - opening) + 25 * closing : -25 + 50 * closing;
-    return `${shift}%`;
+    return `${-25 * (1 - opening) + 25 * closing}%`;
   });
   const rotateX = useTransform(open, [0, 1], [16, 4]);
   const rotateZ = useTransform(pos, (v) =>
@@ -1686,6 +1732,7 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
   );
   const scale = useTransform(open, [0, 1], [0.9, 1]);
   const ribbonOpacity = useTransform(open, [0.6, 1], [0, 1]);
+  const glowOpacity = useTransform(open, [0, 1], [0.45, 1]);
   const railFill = useTransform(pos, (v) => Math.min(1, Math.max(0, (v - 1) / (count - 1))));
   const markerLeft = useTransform(railFill, (v) => `${v * 100}%`);
 
@@ -1699,15 +1746,18 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
         ) : (
           <Paper side="left" head="Epilogue" folio={count * 2 + 1}>
             <p className="text-[11px] md:text-xs tracking-[0.35em] uppercase opacity-60">Next</p>
-            <p className="mt-3 text-[2.2rem] md:text-[3.4rem] leading-[1] italic" style={{ fontFamily: "var(--font-display)" }}>
+            <p
+              className={`${vertical ? "mt-2 text-[1.85rem]" : "mt-3 text-[2.2rem] md:text-[3.4rem]"} leading-[1] italic`}
+              style={{ fontFamily: "var(--font-display)" }}
+            >
               The next chapter is still unwritten.
             </p>
-            <p className="mt-5 text-sm md:text-base opacity-75 max-w-xs">
+            <p className={`${vertical ? "mt-3" : "mt-5"} text-sm md:text-base opacity-75 max-w-xs`}>
               Open to remote fullstack and backend roles — maybe it&apos;s with your team.
             </p>
             <a
               href="#contact"
-              className="mt-6 self-start inline-flex items-center gap-2 text-sm md:text-base italic underline underline-offset-4"
+              className={`${vertical ? "mt-3" : "mt-6"} self-start inline-flex items-center gap-2 text-sm md:text-base italic underline underline-offset-4`}
               style={{ fontFamily: "var(--font-display)", color: BOOK_RED, fontSize: "1.25rem" }}
             >
               Write it with me <FiArrowUpRight size={16} />
@@ -1744,7 +1794,7 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
 
   return (
     <>
-      <div className="w-full max-w-5xl flex items-end justify-between gap-6 mb-6 md:mb-7">
+      <div className="w-full max-w-5xl flex items-end justify-between gap-6 mb-5 md:mb-7">
         <div>
           <Eyebrow n="02">Where I&apos;ve worked &amp; studied</Eyebrow>
           <motion.h2
@@ -1752,7 +1802,7 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true }}
-            className="text-5xl md:text-6xl leading-none"
+            className="text-[2.75rem] sm:text-5xl md:text-6xl leading-none"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Experience
@@ -1764,12 +1814,26 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
       </div>
 
       <div className="relative w-full flex justify-center" style={{ perspective: 2200 }}>
+        {/* Warm reading-lamp glow behind the book */}
         <motion.div
-          className="relative shrink-0 [--pw:min(84vw,400px)] md:[--pw:min(40vw,470px)] [--ph:min(calc(var(--pw)*1.42),calc(100svh_-_19rem))] md:[--ph:min(calc(var(--pw)*1.32),calc(100svh_-_22rem))]"
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 top-1/2 -z-10 w-[150%] md:w-[90%] max-w-[1100px] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{
-            width: "calc(var(--pw) * 2)",
-            height: "var(--ph)",
-            x,
+            opacity: glowOpacity,
+            background: "radial-gradient(circle, rgba(233,162,59,0.22) 0%, rgba(233,162,59,0.07) 38%, transparent 66%)",
+          }}
+        />
+        <BookVertical.Provider value={vertical}>
+        <motion.div
+          className={
+            vertical
+              ? "relative shrink-0 [--pw:min(calc(100vw_-_2.5rem),420px)] [--ph:min(calc(var(--pw)*0.8),calc((100svh_-_12.5rem)/2))]"
+              : "relative shrink-0 [--pw:min(40vw,470px)] [--ph:min(calc(var(--pw)*1.32),calc(100svh_-_22rem))]"
+          }
+          style={{
+            width: vertical ? "var(--pw)" : "calc(var(--pw) * 2)",
+            height: vertical ? "calc(var(--ph) * 2)" : "var(--ph)",
+            ...(vertical ? { y: shift } : { x: shift }),
             rotateX,
             rotateZ,
             scale,
@@ -1779,17 +1843,17 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
             <BookLeaf
               key={i}
               index={i}
-              flips={flips}
-              progress={progress}
+              pos={pos}
               front={leaf.front}
               back={leaf.back}
               board={leaf.board}
             />
           ))}
+          {vertical && <WireBinding open={open} />}
           {/* Ribbon bookmark hanging from the spine */}
           <motion.span
             aria-hidden
-            className="absolute left-[calc(50%+18px)] -bottom-9 w-3 h-14 z-[300]"
+            className="hidden md:block absolute left-[calc(50%+18px)] -bottom-9 w-3 h-14 z-[300]"
             style={{
               opacity: ribbonOpacity,
               backgroundColor: BOOK_RED,
@@ -1798,10 +1862,11 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
             }}
           />
         </motion.div>
+        </BookVertical.Provider>
       </div>
 
-      {/* Timeline under the book, kept in step with the open chapter */}
-      <div className="relative w-[calc(100%-3rem)] max-w-2xl mt-10 md:mt-12 h-12 md:h-14">
+      {/* Timeline under the book, kept in step with the open chapter (phones show the chapter counter instead) */}
+      <div className="hidden md:block relative w-[calc(100%-3rem)] max-w-2xl mt-12 h-14">
         <div className="absolute inset-x-0 top-0 h-px bg-[var(--border-strong)]" />
         <motion.div
           className="absolute left-0 right-0 top-0 h-px origin-left bg-[var(--accent)]"
@@ -1884,6 +1949,39 @@ function ProjectArt({ project, className = "" }: { project: Project; className?:
           <circle cx="300" cy="90" r="54" fill={ink} />
           <path d="M120,230 C120,150 180,100 250,90 C240,170 190,220 120,230 Z" fill={fg} />
           <path d="M120,230 C160,180 200,140 245,96" stroke={bg} strokeWidth="4" fill="none" />
+        </g>
+      )}
+      {project.art === "monitor" && (
+        <g>
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+            <rect key={i} x={60 + i * 40} y={230 - [50, 80, 60, 110, 70, 130, 90][i]} width="24" height={[50, 80, 60, 110, 70, 130, 90][i]} fill={fg} opacity={0.2 + 0.1 * (i % 3)} />
+          ))}
+          <polyline points="60,190 100,170 140,180 180,120 220,150 260,80 300,130 340,110" fill="none" stroke={fg} strokeWidth="5" strokeLinejoin="round" />
+          <circle cx="260" cy="80" r="16" fill={ink} />
+          <circle cx="260" cy="80" r="30" fill="none" stroke={ink} strokeWidth="3" opacity="0.5" />
+          <rect x="60" y="230" width="280" height="4" fill={fg} opacity="0.6" />
+        </g>
+      )}
+      {project.art === "home" && (
+        <g>
+          <path d="M200,40 C160,40 130,70 130,108 C130,150 200,210 200,210 C200,210 270,150 270,108 C270,70 240,40 200,40 Z" fill={fg} />
+          <path d="M168,118 L200,90 L232,118 V150 H168 Z" fill={ink} />
+          <rect x="192" y="128" width="16" height="22" fill={fg} />
+          <ellipse cx="200" cy="232" rx="90" ry="14" fill={fg} opacity="0.25" />
+        </g>
+      )}
+      {project.art === "meridian" && (
+        <g>
+          {[110, 80, 50].map((r, i) => (
+            <circle key={r} cx="200" cy="200" r={r} fill="none" stroke={fg} strokeWidth="3" opacity={0.3 + 0.25 * i} />
+          ))}
+          <circle cx="200" cy="200" r="22" fill={ink} />
+          <rect x="198" y="40" width="4" height="200" fill={ink} />
+          <rect x="40" y="200" width="320" height="80" fill={bg} />
+          <rect x="40" y="198" width="320" height="4" fill={fg} />
+          {[0, 1, 2].map((i) => (
+            <rect key={i} x={110 + i * 64} y="226" width="52" height="10" rx="5" fill={fg} opacity={i === 1 ? 0.9 : 0.35} />
+          ))}
         </g>
       )}
     </svg>
@@ -1972,7 +2070,7 @@ function FeaturedMockup({ project }: { project: Project }) {
           className="absolute -left-[6%] -bottom-[14%] w-[52%] rounded-xl p-3 md:p-4 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.7)]"
           style={{ transform: "translateZ(70px)", backgroundColor: "#17130f", color: "#f1ebe0" }}
         >
-          <p className="text-[10px] md:text-[11px] uppercase tracking-[0.2em] opacity-60 mb-2.5">Admin · Appointments</p>
+          <p className="text-[10px] md:text-[11px] uppercase tracking-[0.2em] opacity-60 mb-2.5">{project.panel ?? "Admin · Dashboard"}</p>
           {["#9fbf9a", "#e9a23b", "#9fbf9a"].map((c, i) => (
             <div key={i} className="flex items-center gap-2 py-1.5 border-t border-white/10">
               <span className="w-4 h-4 rounded-full bg-white/20 shrink-0" />
@@ -1998,7 +2096,7 @@ function FeaturedMockup({ project }: { project: Project }) {
   );
 }
 
-function FeaturedProject({ project }: { project: Project }) {
+function FeaturedProject({ project, index = 0 }: { project: Project; index?: number }) {
   const { bg, fg, ink } = project.color;
   return (
     <motion.article
@@ -2014,7 +2112,7 @@ function FeaturedProject({ project }: { project: Project }) {
         className="pointer-events-none absolute -right-10 -bottom-24 text-[16rem] md:text-[22rem] leading-none italic opacity-[0.07] select-none"
         style={{ fontFamily: "var(--font-display)" }}
       >
-        01
+        {String(index + 1).padStart(2, "0")}
       </span>
       <div className="relative flex flex-col">
         <p className="flex items-center gap-3 text-xs md:text-sm uppercase tracking-[0.25em] opacity-80">
@@ -3067,9 +3165,15 @@ const techIconMap: Record<
   "TanStack Query": { icon: SiReactquery, color: "#FF4154" },
   "Tailwind CSS": { icon: SiTailwindcss, color: "#06B6D4" },
   "React Router": { icon: SiReactrouter, color: "#CA4245" },
+  "Socket.io": { icon: SiSocketdotio, color: "var(--text)" },
+  Nx: { icon: SiNx, color: "var(--text)" },
+  "shadcn/ui": { icon: SiShadcnui, color: "var(--text)" },
+  "React Native": { icon: SiReact, color: "#61DAFB" },
+  Expo: { icon: SiExpo, color: "var(--text)" },
+  Turborepo: { icon: SiTurborepo, color: "#EF4444" },
 };
 
-type ProjectArtKind = "clinic" | "records" | "chautari" | "network" | "store";
+type ProjectArtKind = "clinic" | "records" | "chautari" | "network" | "store" | "monitor" | "home" | "meridian";
 
 const projects: {
   title: string;
@@ -3080,6 +3184,8 @@ const projects: {
   stack: string[];
   live: string | null;
   github: string | null;
+  /** Label on the floating panel in the featured mockup */
+  panel?: string;
 }[] = [
   {
     title: "Manjushree Clinic",
@@ -3090,6 +3196,40 @@ const projects: {
     stack: ["Next.js", "Express.js", "Prisma", "PostgreSQL"],
     live: "https://manjushreeayurvediccenter.com/",
     github: null,
+    panel: "Admin · Appointments",
+  },
+  {
+    title: "Servo",
+    desc: "Local marketplace for booking cleaners, plumbers, electricians and movers with upfront prices and reviews from completed bookings only, plus monthly or nightly room rentals from local hosts.",
+    tag: "Marketplace",
+    art: "home",
+    color: { bg: "#ef6a43", fg: "#17130f", ink: "#f1ebe0" },
+    stack: ["Next.js", "Express.js", "Prisma", "PostgreSQL", "TanStack Query", "shadcn/ui"],
+    live: "https://servo.tejendradharikar.com.np",
+    github: "https://github.com/TejendraDharikar/servo",
+    panel: "Bookings · Today",
+  },
+  {
+    title: "Inframind",
+    desc: "AI-assisted DevOps dashboard that monitors server CPU, memory, disk and network, flags anomalies, raises alerts and pushes everything live to the browser. Alerts can be forwarded through webhooks.",
+    tag: "DevOps",
+    art: "monitor",
+    color: { bg: "#17130f", fg: "#f1ebe0", ink: "#e9a23b" },
+    stack: ["Next.js", "Express.js", "Prisma", "Socket.io", "ts-rest", "Nx"],
+    live: "https://inframind.tejendradharikar.com.np",
+    github: "https://github.com/TejendraDharikar/InfraMind",
+    panel: "Alerts · Live",
+  },
+  {
+    title: "Meridian",
+    desc: "Personal life tracker for activities, money, plans, projects and metrics, with an offline-ready web app (PWA) and an Expo mobile app on one API.",
+    tag: "Productivity",
+    art: "meridian",
+    color: { bg: "#f1ebe0", fg: "#2b3a67", ink: "#d9431f" },
+    stack: ["Next.js", "React Native", "Expo", "Express.js", "Prisma", "PostgreSQL", "Turborepo"],
+    live: "https://meridian.tejendradharikar.com.np",
+    github: "https://github.com/TejendraDharikar/meridian",
+    panel: "Today · Activities",
   },
   {
     title: "Campus Mate",
@@ -3134,6 +3274,9 @@ const projects: {
 ];
 
 
+/** The first entries of `projects` get the large featured card. */
+const featuredCount = 4;
+
 /* ---------- Page ---------- */
 export default function Home() {
   const [isOpen, setIsOpen] = useState(false);
@@ -3159,28 +3302,20 @@ export default function Home() {
     target: skillsStackRef,
     offset: ["start start", "end end"],
   });
-  // Routed through a spring rather than used directly: Framer Motion silently
-  // hands ["start start","end end"] scroll progress off to the browser's
-  // native ScrollTimeline for hardware acceleration, which produces different
-  // (buggy, easing-affected) output than the JS path for custom multi-point
-  // useTransform breakpoints. A spring is never accelerated, so this keeps
-  // the math exact — and adds a touch of welcome inertia to the card swaps.
-  const skillsProgress = useSpring(skillsProgressRaw, {
-    stiffness: 300,
-    damping: 40,
-    mass: 0.4,
+  // Scroll picks the top card; the deck then springs there by itself, so it
+  // always comes to rest on a whole card, even if scrolling stops mid-swap.
+  // Damping is just above critical, so the thrown card never overshoots back.
+  const skillsTarget = useMotionValue(0);
+  useMotionValueEvent(skillsProgressRaw, "change", (p) => {
+    skillsTarget.set(deckIndex(p, skillCategories.length));
   });
+  const skillsPos = useSpring(skillsTarget, { stiffness: 140, damping: 26 });
 
-  // Same treatment for the Experience book.
+  // The Experience book: scroll picks the page, the book turns there by itself (see ExperienceBook).
   const bookRef = useRef<HTMLDivElement>(null);
-  const { scrollYProgress: bookProgressRaw } = useScroll({
+  const { scrollYProgress: bookProgress } = useScroll({
     target: bookRef,
     offset: ["start start", "end end"],
-  });
-  const bookProgress = useSpring(bookProgressRaw, {
-    stiffness: 220,
-    damping: 38,
-    mass: 0.5,
   });
 
   const toggleTheme = () => {
@@ -3477,9 +3612,9 @@ export default function Home() {
           className="relative"
           style={{ height: `${skillCategories.length * 100}vh` }}
         >
-          <div className="sticky top-0 h-screen isolate flex flex-col items-center justify-center overflow-hidden px-6 pt-20 pb-10">
-            <SkillsBackdrop progress={skillsProgress} />
-            <div className="w-full max-w-5xl flex items-end justify-between gap-6 mb-5 md:mb-8">
+          <div className="sticky top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-20 pb-6 md:pb-10">
+            <SkillsBackdrop pos={skillsPos} />
+            <div className="w-full max-w-5xl flex items-end justify-between gap-6 mb-4 md:mb-8">
               <div>
                 <Eyebrow n="01">What I work with</Eyebrow>
                 <motion.h2
@@ -3487,22 +3622,21 @@ export default function Home() {
                   initial="hidden"
                   whileInView="visible"
                   viewport={{ once: true }}
-                  className="text-5xl md:text-7xl leading-none"
+                  className="text-[2.75rem] sm:text-5xl md:text-7xl leading-none"
                   style={{ fontFamily: "var(--font-display)" }}
                 >
                   Skills
                 </motion.h2>
               </div>
               <div className="flex flex-col items-end gap-3 pb-1">
-                <SkillCounter progress={skillsProgress} />
+                <SkillCounter pos={skillsPos} />
                 <div className="hidden md:flex items-center gap-2.5">
                   {skillCategories.map((skill, i) => (
                     <StackProgressDot
                       key={skill.title}
                       index={i}
-                      total={skillCategories.length}
                       color={skill.color.bg}
-                      scrollYProgress={skillsProgress}
+                      pos={skillsPos}
                     />
                   ))}
                 </div>
@@ -3510,10 +3644,10 @@ export default function Home() {
             </div>
 
             <div
-              className="relative w-full max-w-5xl h-[min(600px,calc(100svh-12rem))] md:h-[min(620px,calc(100svh-12.5rem))]"
+              className="relative w-full max-w-5xl h-[min(600px,calc(100svh-10.5rem))] md:h-[min(620px,calc(100svh-12.5rem))]"
               style={{ perspective: 1800 }}
             >
-              <div className="absolute inset-x-0 top-0 bottom-10">
+              <div className="absolute inset-x-0 top-0 bottom-7 md:bottom-10">
                 {skillCategories.map((skill, i) => (
                   <SkillStackCard
                     key={skill.title}
@@ -3521,20 +3655,19 @@ export default function Home() {
                     next={skillCategories[i + 1]}
                     index={i}
                     total={skillCategories.length}
-                    scrollYProgress={skillsProgress}
+                    pos={skillsPos}
                   />
                 ))}
               </div>
             </div>
 
-            <div className="md:hidden flex items-center gap-2.5 mt-6">
+            <div className="md:hidden flex items-center gap-2.5 mt-3">
               {skillCategories.map((skill, i) => (
                 <StackProgressDot
                   key={skill.title}
                   index={i}
-                  total={skillCategories.length}
                   color={skill.color.bg}
-                  scrollYProgress={skillsProgress}
+                  pos={skillsPos}
                 />
               ))}
             </div>
@@ -3550,7 +3683,7 @@ export default function Home() {
           className="relative"
           style={{ height: `${(experience.length + 2) * 75 + 100}vh` }}
         >
-          <div className="sticky top-0 h-screen isolate flex flex-col items-center justify-center overflow-hidden px-6 pt-24 pb-2">
+          <div className="sticky top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-5 md:px-6 pt-20 md:pt-24 pb-4 md:pb-2">
             <ExperienceBook progress={bookProgress} />
           </div>
         </div>
@@ -3588,13 +3721,17 @@ export default function Home() {
               viewport={{ once: true }}
               className="max-w-xs text-sm md:text-base text-[var(--text-secondary)] leading-relaxed"
             >
-              A production build for a paying client, plus the apps I&apos;ve
-              made to learn, ship, and sharpen the stack.
+              A production build for a paying client, my live products, plus the
+              apps I&apos;ve made to learn, ship, and sharpen the stack.
             </motion.p>
           </div>
 
-          <FeaturedProject project={projects[0]} />
-          <ProjectIndex items={projects.slice(1)} />
+          <div className="flex flex-col gap-6 md:gap-8">
+            {projects.slice(0, featuredCount).map((project, i) => (
+              <FeaturedProject key={project.title} project={project} index={i} />
+            ))}
+          </div>
+          <ProjectIndex items={projects.slice(featuredCount)} />
         </SectionRise>
       </section>
 
