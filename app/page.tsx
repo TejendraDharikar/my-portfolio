@@ -864,7 +864,7 @@ function SkillStackCard({
       >
         <div className="h-full flex flex-col md:flex-row short:flex-row">
           <div
-            className="relative md:w-[42%] short:w-[36%] shrink-0 p-5 md:p-10 short:p-5 flex flex-col overflow-hidden rounded-[22px] m-2"
+            className="relative md:w-[42%] short:w-[36%] shrink-0 p-5 [@media(max-width:767px)_and_(max-height:660px)]:py-3.5 md:p-10 short:p-5 flex flex-col overflow-hidden rounded-[22px] m-2"
             style={{
               backgroundColor: skill.color.bg,
               color: skill.color.fg,
@@ -900,14 +900,14 @@ function SkillStackCard({
               >
                 {skill.title}
               </h3>
-              <p className="mt-2 md:mt-4 text-sm md:text-base opacity-85 max-w-xs leading-relaxed max-md:[@media(max-height:720px)]:hidden short:hidden">
+              <p className="mt-2 md:mt-4 text-sm md:text-base opacity-85 max-w-xs leading-relaxed [@media(max-width:767px)_and_(max-height:720px)]:hidden short:hidden">
                 {skill.description}
               </p>
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 px-4 pb-4 pt-2 md:p-9 md:pl-7 short:p-4 short:pl-3 flex flex-col">
-            <div className="hidden md:flex short:hidden items-baseline justify-between mb-4">
+          <div className="flex-1 min-h-0 px-4 pb-2.5 pt-2 md:p-9 md:pl-7 [@media(min-width:768px)_and_(max-height:680px)]:p-5 short:px-3 short:pt-2.5 short:pb-2 flex flex-col">
+            <div className="hidden md:flex [@media(max-height:680px)]:hidden items-baseline justify-between mb-4">
               <p className="text-2xl italic" style={{ fontFamily: "var(--font-display)" }}>
                 The toolkit
               </p>
@@ -916,7 +916,7 @@ function SkillStackCard({
               </p>
             </div>
             <motion.ul
-              className="grid grid-cols-2 lg:grid-cols-3 short:grid-cols-3 gap-2 md:gap-3 short:gap-2"
+              className="grid grid-cols-2 lg:grid-cols-3 short:grid-cols-3 gap-2 [@media(max-width:767px)_and_(max-height:660px)]:gap-1.5 md:gap-3 short:gap-1.5"
               style={{ perspective: 800 }}
               variants={tileDeal}
               initial="hidden"
@@ -930,15 +930,15 @@ function SkillStackCard({
                     variants={tileFlip}
                     whileHover={{ y: -6, rotateX: 10, rotateY: -10, scale: 1.04 }}
                     transition={{ type: "spring", stiffness: 300, damping: 18 }}
-                    className="group/tool relative flex items-center gap-2.5 md:gap-3 rounded-2xl border border-[#17130f]/10 bg-white/55 p-2 sm:p-2.5 md:p-3 short:p-2 [@media(min-height:820px)]:lg:flex-col [@media(min-height:820px)]:lg:items-start [@media(min-height:820px)]:lg:p-4 hover:bg-white hover:shadow-[0_18px_30px_-18px_rgba(0,0,0,0.45)] transition-colors"
+                    className="group/tool relative flex items-center gap-2.5 md:gap-3 rounded-2xl border border-[#17130f]/10 bg-white/55 p-2 sm:p-2.5 md:p-3 short:p-1.5 short:gap-2 [@media(min-height:821px)]:lg:flex-col [@media(min-height:821px)]:lg:items-start [@media(min-height:821px)]:lg:p-4 hover:bg-white hover:shadow-[0_18px_30px_-18px_rgba(0,0,0,0.45)] transition-colors"
                   >
                     <span
-                      className="grid place-items-center w-7 h-7 sm:w-8 sm:h-8 md:w-10 md:h-10 rounded-xl shrink-0 transition-transform duration-300 group-hover/tool:-rotate-12"
+                      className="grid place-items-center w-7 h-7 sm:w-8 sm:h-8 md:w-10 md:h-10 short:w-7 short:h-7 rounded-xl shrink-0 transition-transform duration-300 group-hover/tool:-rotate-12"
                       style={{ backgroundColor: `${brand}1f` }}
                     >
                       <item.icon className="w-4 h-4 md:w-5 md:h-5" style={{ color: brand }} />
                     </span>
-                    <span className="text-[12.5px] md:text-sm font-medium leading-tight">
+                    <span className="text-[12.5px] md:text-sm short:text-xs short:leading-tight font-medium leading-tight">
                       {item.name}
                     </span>
                     <span
@@ -951,7 +951,7 @@ function SkillStackCard({
               })}
             </motion.ul>
 
-            <div className="hidden md:flex short:hidden flex-wrap gap-2 mt-5">
+            <div className="hidden md:flex [@media(max-height:740px)]:hidden flex-wrap gap-2 mt-5">
               {skill.focus.map((point) => (
                 <span
                   key={point}
@@ -1199,19 +1199,20 @@ type Chapter = (typeof experience)[number];
 /* On phones the book is bound along the top, like a notepad: pages stack vertically and flip upward,
    so the whole open spread fits a narrow screen. Every book part reads this to pick its layout. */
 const BookVertical = createContext(false);
-/* Pages too small for the full desktop typography: phones (vertical book) and landscape phones. */
+/* Pages too small for the full desktop typography: phones, tablets held upright, and short laptop screens. */
 const BookCompact = createContext(false);
 
 const shortQuery = "(max-height: 560px) and (orientation: landscape)";
+const compactQuery = "(max-height: 820px), (max-width: 1023px)";
 
-function useIsShort() {
+function useMediaQuery(query: string) {
   return useSyncExternalStore(
     (callback) => {
-      const mql = window.matchMedia(shortQuery);
+      const mql = window.matchMedia(query);
       mql.addEventListener("change", callback);
       return () => mql.removeEventListener("change", callback);
     },
-    () => window.matchMedia(shortQuery).matches,
+    () => window.matchMedia(query).matches,
     () => false,
   );
 }
@@ -1416,7 +1417,7 @@ function CurrentStamp() {
 function ChapterProject({ job }: { job: Chapter }) {
   if (!job.project) return null;
   return (
-    <p className="text-[13px] md:text-sm mb-2 md:mb-5">
+    <p className="text-[13px] md:text-sm mb-2 md:mb-5 short:text-xs short:mb-1.5">
       <span className="opacity-60">{job.project} — </span>
       {job.projectHref ? (
         <a
@@ -1530,7 +1531,7 @@ function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
       <ChapterProject job={job} />
 
       {job.points.length > 0 ? (
-        <ol className={compact ? "space-y-1.5 text-[12.5px] leading-snug [@media(max-height:700px)]:space-y-1 [@media(max-height:700px)]:text-[11.5px]" : "space-y-2.5 md:space-y-3.5 text-[13px] md:text-[15px] leading-relaxed"}>
+        <ol className={compact ? "space-y-1.5 text-[12.5px] md:text-sm md:leading-snug short:text-[11.5px] leading-snug [@media(max-height:700px)]:space-y-1 [@media(max-height:700px)]:text-[11.5px]" : "space-y-2.5 md:space-y-3.5 text-[13px] md:text-[15px] leading-relaxed"}>
           {job.points.map((point, i) => (
             <li key={point} className="flex gap-3">
               <span
@@ -1767,11 +1768,12 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
   const count = chapters.length;
   const flips = count + 2; // front cover, one leaf per chapter, back cover
   const isDesktop = useIsDesktop();
-  const isShort = useIsShort();
+  const isShort = useMediaQuery(shortQuery);
+  const smallPages = useMediaQuery(compactQuery);
   // Narrow phones get the top-bound book. Landscape phones are too short for it, so they keep the
   // side-by-side spread, with the compact page layout.
   const vertical = !isDesktop && !isShort;
-  const compact = vertical || isShort;
+  const compact = vertical || isShort || smallPages;
 
   // Scroll decides which page the book is open at; the turn itself is a spring, so a page
   // never stays half-turned when scrolling stops mid-turn.
@@ -1836,7 +1838,7 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
                 </span>
                 <span className="truncate">{job.short}</span>
                 <span className="flex-1 border-b border-dotted border-[#2a2118]/40 translate-y-[-3px]" />
-                <span className="italic" style={{ fontFamily: "var(--font-display)", fontSize: "1.1em" }}>
+                <span className="italic whitespace-nowrap" style={{ fontFamily: "var(--font-display)", fontSize: "1.1em" }}>
                   {job.year}
                 </span>
               </li>
@@ -1892,7 +1894,7 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
             vertical
               ? "relative shrink-0 [--pw:min(calc(100vw_-_2.5rem),420px)] [--ph:min(calc(var(--pw)*0.8),calc((100svh_-_12.5rem)/2))]"
               : isShort
-              ? "relative shrink-0 [--pw:min(44vw,470px)] [--ph:calc(100svh_-_8.75rem)]"
+              ? "relative shrink-0 [--pw:min(46vw,470px)] [--ph:calc(100svh_-_8.75rem)]"
               : "relative shrink-0 [--pw:min(40vw,470px)] 2xl:[--pw:min(36vw,560px)] [--ph:min(calc(var(--pw)*1.32),calc(100svh_-_22rem))]"
           }
           style={{
@@ -1932,7 +1934,7 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
       </div>
 
       {/* Timeline under the book, kept in step with the open chapter (phones show the chapter counter instead) */}
-      <div className="hidden md:block short:hidden relative w-[calc(100%-3rem)] max-w-2xl mt-12 h-14">
+      <div className="hidden md:block short:hidden relative w-[calc(100%-10rem)] max-w-2xl mt-12 h-14">
         <div className="absolute inset-x-0 top-0 h-px bg-[var(--border-strong)]" />
         <motion.div
           className="absolute left-0 right-0 top-0 h-px origin-left bg-[var(--accent)]"
@@ -2237,7 +2239,7 @@ function FeaturedProject({ project, index = 0 }: { project: Project; index?: num
           })}
         </div>
         {project.live && (
-          <div className="mt-8 md:mt-auto pt-2">
+          <div className="mt-8 md:mt-auto pt-2 flex flex-wrap items-center gap-x-5 gap-y-3">
             <Magnetic
               href={project.live}
               target="_blank"
@@ -2253,6 +2255,18 @@ function FeaturedProject({ project, index = 0 }: { project: Project; index?: num
                 <FiArrowUpRight />
               </span>
             </Magnetic>
+            {project.github && (
+              <a
+                href={project.github}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${project.title} on GitHub`}
+                className="inline-flex items-center gap-2 py-2 text-sm font-medium underline-offset-4 hover:underline"
+              >
+                <FaGithub size={17} />
+                GitHub
+              </a>
+            )}
           </div>
         )}
       </div>
@@ -2292,7 +2306,7 @@ function IndexRow({
 }
 
 /* Index of the rest: rows flood with the project's color on hover, and a poster trails the cursor */
-function ProjectIndex({ items }: { items: Project[] }) {
+function ProjectIndex({ items, startAt }: { items: Project[]; startAt: number }) {
   const [hovered, setHovered] = useState<number | null>(null);
   const px = useMotionValue(0);
   const py = useMotionValue(0);
@@ -2321,7 +2335,7 @@ function ProjectIndex({ items }: { items: Project[] }) {
         {items.map((project, i) => {
           const href = project.live ?? project.github;
           const linkLabel = project.live ? "Live site" : project.github ? "GitHub" : null;
-          const n = String(i + 2).padStart(2, "0");
+          const n = String(startAt + i).padStart(2, "0");
           const body = (
             <>
               <span
@@ -3112,13 +3126,6 @@ const heroTech: { name: string; icon: IconType; color: string }[] = [
   { name: "Tailwind CSS", icon: SiTailwindcss, color: "#06B6D4" },
 ];
 
-const stats: { label: string; value: string }[] = [
-  { label: "Projects shipped", value: "5+" },
-  { label: "Production client site", value: "1" },
-  { label: "Promoted to full-time", value: "Jun 2026" },
-  { label: "CSIT, Pokhara University", value: "2027" },
-];
-
 type SkillColor = { bg: string; fg: string };
 
 type SkillCategory = {
@@ -3385,6 +3392,13 @@ const projects: {
   },
 ];
 
+
+const stats: { label: string; value: string }[] = [
+  { label: "Projects shipped", value: String(projects.length) },
+  { label: "Production client site", value: "1" },
+  { label: "Promoted to full-time", value: "Jun 2026" },
+  { label: "CSIT, Pokhara University", value: "2027" },
+];
 
 /** The first entries of `projects` get the large featured card. */
 const featuredCount = 4;
@@ -3845,7 +3859,7 @@ export default function Home() {
               <FeaturedProject key={project.title} project={project} index={i} />
             ))}
           </div>
-          <ProjectIndex items={projects.slice(featuredCount)} />
+          <ProjectIndex items={projects.slice(featuredCount)} startAt={featuredCount + 1} />
         </SectionRise>
       </section>
 
