@@ -1988,30 +1988,6 @@ function ProjectArt({ project, className = "" }: { project: Project; className?:
           <rect x="72" y="244" width="256" height="36" fill={ink} opacity="0.5" />
         </g>
       )}
-      {project.art === "network" && (
-        <g stroke={fg} strokeWidth="2" fill="none">
-          {[
-            [90, 80, 200, 140], [200, 140, 310, 70], [200, 140, 120, 220], [200, 140, 300, 210], [90, 80, 120, 220], [310, 70, 300, 210],
-          ].map(([x1, y1, x2, y2], i) => (
-            <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} opacity="0.5" />
-          ))}
-          <circle cx="200" cy="140" r="34" fill={ink} stroke="none" />
-          {[[90, 80], [310, 70], [120, 220], [300, 210]].map(([cx, cy], i) => (
-            <circle key={i} cx={cx} cy={cy} r={i % 2 ? 18 : 24} fill={fg} stroke="none" />
-          ))}
-        </g>
-      )}
-      {project.art === "store" && (
-        <g>
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-            <rect key={i} x={i * 50} y="0" width="25" height="70" fill={fg} opacity="0.9" />
-          ))}
-          <path d="M0,70 Q25,100 50,70 Q75,100 100,70 Q125,100 150,70 Q175,100 200,70 Q225,100 250,70 Q275,100 300,70 Q325,100 350,70 Q375,100 400,70 Z" fill={fg} opacity="0.9" />
-          <rect x="140" y="130" width="120" height="110" rx="10" fill={ink} />
-          <path d="M170,132 v-16 a30,30 0 0,1 60,0 v16" fill="none" stroke={ink} strokeWidth="9" />
-          <circle cx="200" cy="185" r="14" fill={bg} />
-        </g>
-      )}
       {project.art === "clinic" && (
         <g>
           <circle cx="300" cy="90" r="54" fill={ink} />
@@ -3292,7 +3268,7 @@ const techIconMap: Record<
   Turborepo: { icon: SiTurborepo, color: "#EF4444" },
 };
 
-type ProjectArtKind = "clinic" | "records" | "chautari" | "network" | "store" | "monitor" | "home" | "meridian";
+type ProjectArtKind = "clinic" | "records" | "chautari" | "monitor" | "home" | "meridian";
 
 const projects: {
   title: string;
@@ -3369,26 +3345,6 @@ const projects: {
     stack: ["TypeScript"],
     live: null,
     github: "https://github.com/TejendraDharikar/chautari",
-  },
-  {
-    title: "UniHub",
-    desc: "Platform for university students to collaborate and share resources.",
-    tag: "Collaboration",
-    art: "network",
-    color: { bg: "#2b3a67", fg: "#f1ebe0", ink: "#ef6a43" },
-    stack: ["TypeScript"],
-    live: null,
-    github: null,
-  },
-  {
-    title: "E-Commerce Storefront",
-    desc: "CRUD storefront application with product browsing, cart, and data-fetching handled through TanStack Query.",
-    tag: "E-commerce",
-    art: "store",
-    color: { bg: "#17130f", fg: "#f1ebe0", ink: "#ef6a43" },
-    stack: ["TypeScript", "TanStack Query", "Tailwind CSS", "React Router"],
-    live: null,
-    github: null,
   },
 ];
 
