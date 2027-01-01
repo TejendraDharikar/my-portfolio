@@ -9,7 +9,12 @@ module.exports = {
     "./src/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
-    extend: {},
+    extend: {
+      screens: {
+        // Landscape phones: wide enough for desktop layouts but too short for them.
+        short: { raw: "(max-height: 560px) and (orientation: landscape)" },
+      },
+    },
   },
   plugins: [],
 }

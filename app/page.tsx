@@ -118,21 +118,20 @@ const flipCell: Variants = {
   },
 };
 
-const riseIn: Variants = {
-  hidden: {
-    opacity: 0,
-    y: 50,
-    scale: 0.96,
-    rotateX: -12,
-    transformPerspective: 1000,
-  },
+/* Skill tiles: dealt face-down, then flipped up one after another */
+const tileDeal: Variants = {
+  hidden: { transition: { staggerChildren: 0.03, staggerDirection: -1 } },
+  visible: { transition: { staggerChildren: 0.07, delayChildren: 0.15 } },
+};
+
+const tileFlip: Variants = {
+  hidden: { opacity: 0, rotateY: -95, y: 14, scale: 0.9 },
   visible: {
     opacity: 1,
+    rotateY: 0,
     y: 0,
     scale: 1,
-    rotateX: 0,
-    transformPerspective: 1000,
-    transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] },
+    transition: { type: "spring", stiffness: 220, damping: 20 },
   },
 };
 
@@ -228,11 +227,37 @@ function useParallax() {
       mx.set(e.clientX / window.innerWidth - 0.5);
       my.set(e.clientY / window.innerHeight - 0.5);
     };
+    // On phones and tablets the hero leans with the device instead. Browsers that need a permission
+    // prompt for motion sensors (iOS) simply never fire the event, so the hero stays still there.
+    const handleTilt = (e: DeviceOrientationEvent) => {
+      if (e.gamma === null || e.beta === null) return;
+      const clamp = (v: number) => Math.max(-0.5, Math.min(0.5, v));
+      mx.set(clamp(e.gamma / 50));
+      my.set(clamp((e.beta - 45) / 50));
+    };
+    const touch = !window.matchMedia("(pointer: fine)").matches;
     window.addEventListener("mousemove", handleMove);
-    return () => window.removeEventListener("mousemove", handleMove);
+    if (touch) window.addEventListener("deviceorientation", handleTilt);
+    return () => {
+      window.removeEventListener("mousemove", handleMove);
+      window.removeEventListener("deviceorientation", handleTilt);
+    };
   }, [mx, my]);
 
   return { mx, my };
+}
+
+/* True on mouse/trackpad devices. Touch devices get scroll- or tilt-driven versions of hover effects. */
+function useFinePointer() {
+  return useSyncExternalStore(
+    (callback) => {
+      const mql = window.matchMedia("(pointer: fine)");
+      mql.addEventListener("change", callback);
+      return () => mql.removeEventListener("change", callback);
+    },
+    () => window.matchMedia("(pointer: fine)").matches,
+    () => true,
+  );
 }
 
 /* ---------- Scroll progress bar ---------- */
@@ -554,22 +579,18 @@ function RotatingSeal({
 }
 
 /* ---------- Subtle film-grain texture for depth ---------- */
+/* Film grain. Drawn once as a small tiled image rather than a live full-screen SVG filter, and only
+   blended on mouse devices: a fixed blend layer makes phones re-composite the whole screen on scroll. */
+const NOISE_TILE =
+  "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")";
+
 function NoiseOverlay() {
   return (
-    <svg
-      className="pointer-events-none fixed inset-0 z-[2] h-full w-full opacity-[0.07] mix-blend-overlay"
+    <div
       aria-hidden
-    >
-      <filter id="noise">
-        <feTurbulence
-          type="fractalNoise"
-          baseFrequency="0.8"
-          numOctaves="2"
-          stitchTiles="stitch"
-        />
-      </filter>
-      <rect width="100%" height="100%" filter="url(#noise)" />
-    </svg>
+      className="pointer-events-none fixed inset-0 z-[2] opacity-[0.035] [@media(pointer:fine)]:opacity-[0.07] [@media(pointer:fine)]:mix-blend-overlay"
+      style={{ backgroundImage: NOISE_TILE, backgroundSize: "180px 180px" }}
+    />
   );
 }
 
@@ -803,10 +824,19 @@ function SkillStackCard({
   const opacity = useTransform(pos, (v) => deckPose(v, index).opacity);
   // Brightness only (no blur): a blur filter on a full-size card is a heavy repaint on phones.
   const filter = useTransform(pos, (v) => `brightness(${deckPose(v, index).brightness.toFixed(3)})`);
+  // Tiles stay face-down while the card waits in the pile, and flip up once it is on top.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(cardRef, { amount: 0.3 });
+  const [dealt, setDealt] = useState(index === 0);
+  useMotionValueEvent(pos, "change", (v) => {
+    const next = Math.round(v) >= index;
+    setDealt((prev) => (prev === next ? prev : next));
+  });
   const CategoryIcon = skill.icon;
 
   return (
     <motion.div
+      ref={cardRef}
       className="absolute inset-0"
       style={{
         y,
@@ -832,9 +862,9 @@ function SkillStackCard({
             "0 40px 80px -34px rgba(0,0,0,0.75), 0 2px 6px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.8)",
         }}
       >
-        <div className="h-full flex flex-col md:flex-row">
+        <div className="h-full flex flex-col md:flex-row short:flex-row">
           <div
-            className="relative md:w-[42%] shrink-0 p-5 md:p-10 flex flex-col overflow-hidden rounded-[22px] m-2"
+            className="relative md:w-[42%] short:w-[36%] shrink-0 p-5 md:p-10 short:p-5 flex flex-col overflow-hidden rounded-[22px] m-2"
             style={{
               backgroundColor: skill.color.bg,
               color: skill.color.fg,
@@ -865,19 +895,19 @@ function SkillStackCard({
             </div>
             <div className="relative mt-3 md:mt-auto">
               <h3
-                className="text-[2.1rem] sm:text-[2.6rem] md:text-6xl lg:text-[4.2rem] leading-[0.95] tracking-[-0.01em]"
+                className="text-[2.1rem] sm:text-[2.6rem] md:text-6xl lg:text-[4.2rem] short:text-[2.4rem] leading-[0.95] tracking-[-0.01em]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 {skill.title}
               </h3>
-              <p className="mt-2 md:mt-4 text-sm md:text-base opacity-85 max-w-xs leading-relaxed max-md:[@media(max-height:720px)]:hidden">
+              <p className="mt-2 md:mt-4 text-sm md:text-base opacity-85 max-w-xs leading-relaxed max-md:[@media(max-height:720px)]:hidden short:hidden">
                 {skill.description}
               </p>
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 px-4 pb-4 pt-2 md:p-9 md:pl-7 flex flex-col">
-            <div className="hidden md:flex items-baseline justify-between mb-4">
+          <div className="flex-1 min-h-0 px-4 pb-4 pt-2 md:p-9 md:pl-7 short:p-4 short:pl-3 flex flex-col">
+            <div className="hidden md:flex short:hidden items-baseline justify-between mb-4">
               <p className="text-2xl italic" style={{ fontFamily: "var(--font-display)" }}>
                 The toolkit
               </p>
@@ -885,15 +915,22 @@ function SkillStackCard({
                 {skill.items.length} tools
               </p>
             </div>
-            <ul className="grid grid-cols-2 lg:grid-cols-3 gap-2 md:gap-3" style={{ perspective: 800 }}>
+            <motion.ul
+              className="grid grid-cols-2 lg:grid-cols-3 short:grid-cols-3 gap-2 md:gap-3 short:gap-2"
+              style={{ perspective: 800 }}
+              variants={tileDeal}
+              initial="hidden"
+              animate={dealt && inView ? "visible" : "hidden"}
+            >
               {skill.items.map((item) => {
                 const brand = item.color.startsWith("var(") ? INK : item.color;
                 return (
                   <motion.li
                     key={item.name}
+                    variants={tileFlip}
                     whileHover={{ y: -6, rotateX: 10, rotateY: -10, scale: 1.04 }}
                     transition={{ type: "spring", stiffness: 300, damping: 18 }}
-                    className="group/tool relative flex items-center gap-2.5 md:gap-3 rounded-2xl border border-[#17130f]/10 bg-white/55 p-2 sm:p-2.5 md:p-3 [@media(min-height:820px)]:lg:flex-col [@media(min-height:820px)]:lg:items-start [@media(min-height:820px)]:lg:p-4 hover:bg-white hover:shadow-[0_18px_30px_-18px_rgba(0,0,0,0.45)] transition-colors"
+                    className="group/tool relative flex items-center gap-2.5 md:gap-3 rounded-2xl border border-[#17130f]/10 bg-white/55 p-2 sm:p-2.5 md:p-3 short:p-2 [@media(min-height:820px)]:lg:flex-col [@media(min-height:820px)]:lg:items-start [@media(min-height:820px)]:lg:p-4 hover:bg-white hover:shadow-[0_18px_30px_-18px_rgba(0,0,0,0.45)] transition-colors"
                   >
                     <span
                       className="grid place-items-center w-7 h-7 sm:w-8 sm:h-8 md:w-10 md:h-10 rounded-xl shrink-0 transition-transform duration-300 group-hover/tool:-rotate-12"
@@ -912,9 +949,9 @@ function SkillStackCard({
                   </motion.li>
                 );
               })}
-            </ul>
+            </motion.ul>
 
-            <div className="hidden md:flex flex-wrap gap-2 mt-5">
+            <div className="hidden md:flex short:hidden flex-wrap gap-2 mt-5">
               {skill.focus.map((point) => (
                 <span
                   key={point}
@@ -1162,6 +1199,22 @@ type Chapter = (typeof experience)[number];
 /* On phones the book is bound along the top, like a notepad: pages stack vertically and flip upward,
    so the whole open spread fits a narrow screen. Every book part reads this to pick its layout. */
 const BookVertical = createContext(false);
+/* Pages too small for the full desktop typography: phones (vertical book) and landscape phones. */
+const BookCompact = createContext(false);
+
+const shortQuery = "(max-height: 560px) and (orientation: landscape)";
+
+function useIsShort() {
+  return useSyncExternalStore(
+    (callback) => {
+      const mql = window.matchMedia(shortQuery);
+      mql.addEventListener("change", callback);
+      return () => mql.removeEventListener("change", callback);
+    },
+    () => window.matchMedia(shortQuery).matches,
+    () => false,
+  );
+}
 
 function LeatherGrain({ id }: { id: string }) {
   return (
@@ -1186,7 +1239,7 @@ function MountainGlyph({ className = "" }: { className?: string }) {
 
 /* Leather board: outside of the front or back cover */
 function CoverOutside({ back = false }: { back?: boolean }) {
-  const vertical = useContext(BookVertical);
+  const compact = useContext(BookCompact);
   return (
     <div
       className="absolute inset-0 overflow-hidden"
@@ -1203,8 +1256,8 @@ function CoverOutside({ back = false }: { back?: boolean }) {
       <div className="absolute inset-[22px] md:inset-[32px] rounded-[2px] border border-[#d9b26a]/35" />
 
       {back ? (
-        <div className={`relative h-full flex flex-col items-center justify-center text-center px-10 ${vertical ? "gap-3" : "gap-5"}`}>
-          <MountainGlyph className={vertical ? "w-10 opacity-80" : "w-14 md:w-16 opacity-80"} />
+        <div className={`relative h-full flex flex-col items-center justify-center text-center px-10 ${compact ? "gap-3" : "gap-5"}`}>
+          <MountainGlyph className={compact ? "w-10 opacity-80" : "w-14 md:w-16 opacity-80"} />
           <p
             className="text-3xl md:text-4xl italic bg-clip-text text-transparent"
             style={{ fontFamily: "var(--font-display)", backgroundImage: GILT_TEXT }}
@@ -1216,14 +1269,14 @@ function CoverOutside({ back = false }: { back?: boolean }) {
           </p>
         </div>
       ) : (
-        <div className={`relative h-full flex flex-col items-center justify-between text-center px-8 ${vertical ? "py-8" : "py-12 md:py-16"}`}>
+        <div className={`relative h-full flex flex-col items-center justify-between text-center px-8 ${compact ? "py-8" : "py-12 md:py-16"}`}>
           <p className="text-[10px] md:text-[11px] tracking-[0.4em] uppercase opacity-80">
             Vol. I · 2023 — Present
           </p>
           <div className="flex flex-col items-center">
-            <MountainGlyph className={vertical ? "w-10 mb-2 opacity-90" : "w-16 md:w-20 mb-5 opacity-90"} />
+            <MountainGlyph className={compact ? "w-10 mb-2 opacity-90" : "w-16 md:w-20 mb-5 opacity-90"} />
             <h3
-              className={`${vertical ? "text-[2.8rem]" : "text-[3.4rem] md:text-[5.2rem]"} leading-none italic bg-clip-text text-transparent`}
+              className={`${compact ? "text-[2.8rem]" : "text-[3.4rem] md:text-[5.2rem]"} leading-none italic bg-clip-text text-transparent`}
               style={{
                 fontFamily: "var(--font-display)",
                 backgroundImage: GILT_TEXT,
@@ -1232,7 +1285,7 @@ function CoverOutside({ back = false }: { back?: boolean }) {
             >
               Experience
             </h3>
-            <span className={`${vertical ? "my-2" : "my-4"} h-px w-16 bg-[#d9b26a]/60`} />
+            <span className={`${compact ? "my-2" : "my-4"} h-px w-16 bg-[#d9b26a]/60`} />
             <p className="text-[10px] md:text-xs tracking-[0.35em] uppercase opacity-80">
               A working journal
             </p>
@@ -1264,6 +1317,7 @@ function Paper({
   children: React.ReactNode;
 }) {
   const vertical = useContext(BookVertical);
+  const compact = useContext(BookCompact);
   // "left"/"right" is the page's place in the open book; in the vertical book that is top/bottom.
   const towardSpine = vertical
     ? side === "right" ? "to bottom" : "to top"
@@ -1273,6 +1327,8 @@ function Paper({
     : `absolute inset-y-0 ${side === "right" ? "right-0" : "left-0"} w-[5px]`;
   const padding = vertical
     ? side === "right" ? "px-5 pt-5 pb-2.5" : "px-5 pt-3.5 pb-4" // room at the spine for the wire binding
+    : compact
+    ? "px-5 pt-4 pb-3"
     : `${side === "right" ? "pl-7 pr-6 md:pl-12 md:pr-11" : "pl-6 pr-7 md:pl-11 md:pr-12"} pt-5 md:pt-8 pb-4 md:pb-6`;
   const sheet = (
     <div
@@ -1293,7 +1349,7 @@ function Paper({
         />
       )}
       <div className={`relative flex-1 min-h-0 flex flex-col ${padding}`}>
-        {head && !vertical && (
+        {head && !compact && (
           <p
             className={`mb-4 md:mb-6 text-[11px] md:text-xs italic tracking-wide opacity-55 ${
               side === "right" ? "text-right" : "text-left"
@@ -1304,7 +1360,7 @@ function Paper({
           </p>
         )}
         {children}
-        {folio !== undefined && !vertical && (
+        {folio !== undefined && !compact && (
           <p
             className={`mt-auto pt-3 text-sm opacity-55 ${side === "right" ? "text-right" : "text-left"}`}
             style={{ fontFamily: "var(--font-display)" }}
@@ -1326,11 +1382,11 @@ function Paper({
 }
 
 function CurrentStamp() {
-  const vertical = useContext(BookVertical);
+  const compact = useContext(BookCompact);
   return (
     <motion.div
       className={
-        vertical
+        compact
           ? "absolute right-4 top-4 w-[72px] h-[72px]"
           : "absolute right-3 top-14 md:right-8 md:top-16 w-[86px] h-[86px] md:w-[104px] md:h-[104px]"
       }
@@ -1384,8 +1440,8 @@ function ChapterProject({ job }: { job: Chapter }) {
 /* Left page of a spread: the chapter opener */
 function ChapterOpener({ job, n, inset = false }: { job: Chapter; n: number; inset?: boolean }) {
   const Icon = job.icon;
-  const vertical = useContext(BookVertical);
-  if (vertical) {
+  const compact = useContext(BookCompact);
+  if (compact) {
     return (
       <Paper side="left" inset={inset}>
         {job.current && <CurrentStamp />}
@@ -1461,11 +1517,11 @@ function ChapterOpener({ job, n, inset = false }: { job: Chapter; n: number; ins
 
 /* Right page of a spread: the chapter's notes */
 function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
-  const vertical = useContext(BookVertical);
+  const compact = useContext(BookCompact);
   return (
     <Paper side="right" folio={n * 2 + 2} head="Tejendra Dharikar">
       <p
-        className="hidden md:block text-2xl italic mb-5"
+        className={compact ? "hidden" : "hidden md:block text-2xl italic mb-5"}
         style={{ fontFamily: "var(--font-display)" }}
       >
         Notes from {job.org.split(",")[0]}
@@ -1474,7 +1530,7 @@ function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
       <ChapterProject job={job} />
 
       {job.points.length > 0 ? (
-        <ol className={vertical ? "space-y-1.5 text-[12.5px] leading-snug [@media(max-height:700px)]:space-y-1 [@media(max-height:700px)]:text-[11.5px]" : "space-y-2.5 md:space-y-3.5 text-[13px] md:text-[15px] leading-relaxed"}>
+        <ol className={compact ? "space-y-1.5 text-[12.5px] leading-snug [@media(max-height:700px)]:space-y-1 [@media(max-height:700px)]:text-[11.5px]" : "space-y-2.5 md:space-y-3.5 text-[13px] md:text-[15px] leading-relaxed"}>
           {job.points.map((point, i) => (
             <li key={point} className="flex gap-3">
               <span
@@ -1508,7 +1564,7 @@ function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
         </div>
       )}
 
-      {!vertical && (
+      {!compact && (
         <p className="mt-6 text-center text-lg opacity-40" style={{ fontFamily: "var(--font-display)" }}>
           ❦
         </p>
@@ -1711,7 +1767,11 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
   const count = chapters.length;
   const flips = count + 2; // front cover, one leaf per chapter, back cover
   const isDesktop = useIsDesktop();
-  const vertical = !isDesktop;
+  const isShort = useIsShort();
+  // Narrow phones get the top-bound book. Landscape phones are too short for it, so they keep the
+  // side-by-side spread, with the compact page layout.
+  const vertical = !isDesktop && !isShort;
+  const compact = vertical || isShort;
 
   // Scroll decides which page the book is open at; the turn itself is a spring, so a page
   // never stays half-turned when scrolling stops mid-turn.
@@ -1747,17 +1807,17 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
           <Paper side="left" head="Epilogue" folio={count * 2 + 1}>
             <p className="text-[11px] md:text-xs tracking-[0.35em] uppercase opacity-60">Next</p>
             <p
-              className={`${vertical ? "mt-2 text-[1.85rem]" : "mt-3 text-[2.2rem] md:text-[3.4rem]"} leading-[1] italic`}
+              className={`${compact ? "mt-2 text-[1.85rem]" : "mt-3 text-[2.2rem] md:text-[3.4rem]"} leading-[1] italic`}
               style={{ fontFamily: "var(--font-display)" }}
             >
               The next chapter is still unwritten.
             </p>
-            <p className={`${vertical ? "mt-3" : "mt-5"} text-sm md:text-base opacity-75 max-w-xs`}>
+            <p className={`${compact ? "mt-3" : "mt-5"} text-sm md:text-base opacity-75 max-w-xs`}>
               Open to remote fullstack and backend roles — maybe it&apos;s with your team.
             </p>
             <a
               href="#contact"
-              className={`${vertical ? "mt-3" : "mt-6"} self-start inline-flex items-center gap-2 text-sm md:text-base italic underline underline-offset-4`}
+              className={`${compact ? "mt-3" : "mt-6"} self-start inline-flex items-center gap-2 text-sm md:text-base italic underline underline-offset-4`}
               style={{ fontFamily: "var(--font-display)", color: BOOK_RED, fontSize: "1.25rem" }}
             >
               Write it with me <FiArrowUpRight size={16} />
@@ -1794,15 +1854,17 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
 
   return (
     <>
-      <div className="w-full max-w-5xl flex items-end justify-between gap-6 mb-5 md:mb-7">
+      <div className="w-full max-w-5xl 2xl:max-w-6xl flex items-end justify-between gap-6 mb-5 md:mb-7 short:mb-2">
         <div>
-          <Eyebrow n="02">Where I&apos;ve worked &amp; studied</Eyebrow>
+          <div className="short:hidden">
+            <Eyebrow n="02">Where I&apos;ve worked &amp; studied</Eyebrow>
+          </div>
           <motion.h2
             variants={fadeInUp}
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true }}
-            className="text-[2.75rem] sm:text-5xl md:text-6xl leading-none"
+            className="text-[2.75rem] sm:text-5xl md:text-6xl short:text-4xl leading-none"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Experience
@@ -1824,11 +1886,14 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
           }}
         />
         <BookVertical.Provider value={vertical}>
+        <BookCompact.Provider value={compact}>
         <motion.div
           className={
             vertical
               ? "relative shrink-0 [--pw:min(calc(100vw_-_2.5rem),420px)] [--ph:min(calc(var(--pw)*0.8),calc((100svh_-_12.5rem)/2))]"
-              : "relative shrink-0 [--pw:min(40vw,470px)] [--ph:min(calc(var(--pw)*1.32),calc(100svh_-_22rem))]"
+              : isShort
+              ? "relative shrink-0 [--pw:min(44vw,470px)] [--ph:calc(100svh_-_8.75rem)]"
+              : "relative shrink-0 [--pw:min(40vw,470px)] 2xl:[--pw:min(36vw,560px)] [--ph:min(calc(var(--pw)*1.32),calc(100svh_-_22rem))]"
           }
           style={{
             width: vertical ? "var(--pw)" : "calc(var(--pw) * 2)",
@@ -1853,7 +1918,7 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
           {/* Ribbon bookmark hanging from the spine */}
           <motion.span
             aria-hidden
-            className="hidden md:block absolute left-[calc(50%+18px)] -bottom-9 w-3 h-14 z-[300]"
+            className="hidden md:block short:hidden absolute left-[calc(50%+18px)] -bottom-9 w-3 h-14 z-[300]"
             style={{
               opacity: ribbonOpacity,
               backgroundColor: BOOK_RED,
@@ -1862,11 +1927,12 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
             }}
           />
         </motion.div>
+        </BookCompact.Provider>
         </BookVertical.Provider>
       </div>
 
       {/* Timeline under the book, kept in step with the open chapter (phones show the chapter counter instead) */}
-      <div className="hidden md:block relative w-[calc(100%-3rem)] max-w-2xl mt-12 h-14">
+      <div className="hidden md:block short:hidden relative w-[calc(100%-3rem)] max-w-2xl mt-12 h-14">
         <div className="absolute inset-x-0 top-0 h-px bg-[var(--border-strong)]" />
         <motion.div
           className="absolute left-0 right-0 top-0 h-px origin-left bg-[var(--accent)]"
@@ -1990,14 +2056,24 @@ function ProjectArt({ project, className = "" }: { project: Project; className?:
 
 /* Browser window + floating admin panel, tilting in 3D toward the cursor */
 function FeaturedMockup({ project }: { project: Project }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const fine = useFinePointer();
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
+  // No cursor on touch screens: the mockup swings through its tilt as it scrolls past instead.
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+  useMotionValueEvent(scrollYProgress, "change", (p) => {
+    if (fine) return;
+    mx.set((p - 0.5) * 0.9);
+    my.set((0.5 - p) * 0.6);
+  });
   const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-14, 10]), { stiffness: 120, damping: 18 });
   const rotateX = useSpring(useTransform(my, [-0.5, 0.5], [10, -10]), { stiffness: 120, damping: 18 });
   const { bg, fg, ink } = project.color;
 
   return (
     <div
+      ref={ref}
       className="relative h-full min-h-[300px] md:min-h-[420px] mt-8 md:mt-0 flex items-center justify-center"
       style={{ perspective: 1400 }}
       onMouseMove={(e) => {
@@ -2098,14 +2174,27 @@ function FeaturedMockup({ project }: { project: Project }) {
 
 function FeaturedProject({ project, index = 0 }: { project: Project; index?: number }) {
   const { bg, fg, ink } = project.color;
+  const ref = useRef<HTMLElement>(null);
+  const reduce = useReducedMotion();
+  const springy = { stiffness: 120, damping: 28, mass: 0.4 };
+  const { scrollYProgress: enterRaw } = useScroll({ target: ref, offset: ["start end", "start 0.6"] });
+  const { scrollYProgress: exitRaw } = useScroll({ target: ref, offset: ["end 0.55", "end start"] });
+  const enter = useSpring(enterRaw, springy);
+  const exit = useSpring(exitRaw, springy);
+  const rotateX = useTransform([enter, exit], ([a, b]: number[]) => 22 * (1 - a) + 14 * b);
+  const scale = useTransform([enter, exit], ([a, b]: number[]) => 0.88 + 0.12 * a - 0.08 * b);
+  const y = useTransform(enter, [0, 1], [90, 0]);
+  const opacity = useTransform([enter, exit], ([a, b]: number[]) => Math.min(1, 0.2 + a) - 0.45 * b);
+
   return (
     <motion.article
-      variants={riseIn}
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, amount: 0.2 }}
+      ref={ref}
       className="relative rounded-[32px] overflow-hidden grid md:grid-cols-[1fr_1.15fr] gap-6 md:gap-4 p-7 pb-16 md:p-12"
-      style={{ backgroundColor: bg, color: fg }}
+      style={{
+        backgroundColor: bg,
+        color: fg,
+        ...(reduce ? {} : { rotateX, scale, y, opacity, transformPerspective: 1600 }),
+      }}
     >
       <span
         aria-hidden
@@ -2172,6 +2261,36 @@ function FeaturedProject({ project, index = 0 }: { project: Project; index?: num
   );
 }
 
+/* One row of the index: hinged at its top edge, it swings down into place as it scrolls into view */
+function IndexRow({
+  children,
+  rowFg,
+  onMouseEnter,
+}: {
+  children: React.ReactNode;
+  rowFg: string;
+  onMouseEnter: () => void;
+}) {
+  const ref = useRef<HTMLLIElement>(null);
+  const reduce = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.7"] });
+  const p = useSpring(scrollYProgress, { stiffness: 140, damping: 26, mass: 0.4 });
+  const rotateX = useTransform(p, [0, 1], [-80, 0]);
+  const opacity = useTransform(p, [0, 0.45], [0, 1]);
+  return (
+    <motion.li
+      ref={ref}
+      onMouseEnter={onMouseEnter}
+      style={{
+        ["--row-fg" as never]: rowFg,
+        ...(reduce ? {} : { rotateX, opacity, transformOrigin: "50% 0%" }),
+      }}
+    >
+      {children}
+    </motion.li>
+  );
+}
+
 /* Index of the rest: rows flood with the project's color on hover, and a poster trails the cursor */
 function ProjectIndex({ items }: { items: Project[] }) {
   const [hovered, setHovered] = useState<number | null>(null);
@@ -2198,13 +2317,7 @@ function ProjectIndex({ items }: { items: Project[] }) {
         <p className="text-xs md:text-sm text-[var(--text-muted)]">{String(items.length).padStart(2, "0")} projects</p>
       </div>
 
-      <motion.ul
-        variants={stagger}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true, amount: 0.2 }}
-        className="border-b border-[var(--border-strong)]"
-      >
+      <ul className="border-b border-[var(--border-strong)]" style={{ perspective: 1200 }}>
         {items.map((project, i) => {
           const href = project.live ?? project.github;
           const linkLabel = project.live ? "Live site" : project.github ? "GitHub" : null;
@@ -2254,11 +2367,10 @@ function ProjectIndex({ items }: { items: Project[] }) {
           const rowClass =
             "group relative block overflow-hidden border-t border-[var(--border-strong)] py-7 md:py-10";
           return (
-            <motion.li
+            <IndexRow
               key={project.title}
-              variants={fadeInUp}
               onMouseEnter={() => setHovered(i)}
-              style={{ ["--row-fg" as never]: project.color.fg }}
+              rowFg={project.color.fg}
             >
               {href ? (
                 <a href={href} target="_blank" rel="noopener noreferrer" className={rowClass}>
@@ -2267,10 +2379,10 @@ function ProjectIndex({ items }: { items: Project[] }) {
               ) : (
                 <div className={rowClass}>{body}</div>
               )}
-            </motion.li>
+            </IndexRow>
           );
         })}
-      </motion.ul>
+      </ul>
 
       {/* Cursor-following poster (pointer devices only) */}
       <motion.div
@@ -3612,17 +3724,19 @@ export default function Home() {
           className="relative"
           style={{ height: `${skillCategories.length * 100}vh` }}
         >
-          <div className="sticky top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-20 pb-6 md:pb-10">
+          <div className="sticky top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-20 pb-6 md:pb-10 short:pt-[4.5rem] short:pb-3">
             <SkillsBackdrop pos={skillsPos} />
-            <div className="w-full max-w-5xl flex items-end justify-between gap-6 mb-4 md:mb-8">
+            <div className="w-full max-w-5xl 2xl:max-w-6xl flex items-end justify-between gap-6 mb-4 md:mb-8 short:mb-2">
               <div>
-                <Eyebrow n="01">What I work with</Eyebrow>
+                <div className="short:hidden">
+                  <Eyebrow n="01">What I work with</Eyebrow>
+                </div>
                 <motion.h2
                   variants={fadeInUp}
                   initial="hidden"
                   whileInView="visible"
                   viewport={{ once: true }}
-                  className="text-[2.75rem] sm:text-5xl md:text-7xl leading-none"
+                  className="text-[2.75rem] sm:text-5xl md:text-7xl short:text-4xl leading-none"
                   style={{ fontFamily: "var(--font-display)" }}
                 >
                   Skills
@@ -3630,7 +3744,7 @@ export default function Home() {
               </div>
               <div className="flex flex-col items-end gap-3 pb-1">
                 <SkillCounter pos={skillsPos} />
-                <div className="hidden md:flex items-center gap-2.5">
+                <div className="hidden md:flex short:flex items-center gap-2.5">
                   {skillCategories.map((skill, i) => (
                     <StackProgressDot
                       key={skill.title}
@@ -3644,10 +3758,10 @@ export default function Home() {
             </div>
 
             <div
-              className="relative w-full max-w-5xl h-[min(600px,calc(100svh-10.5rem))] md:h-[min(620px,calc(100svh-12.5rem))]"
+              className="relative w-full max-w-5xl 2xl:max-w-6xl h-[min(600px,calc(100svh-10.5rem))] md:h-[min(620px,calc(100svh-12.5rem))] 2xl:h-[min(700px,calc(100svh-12.5rem))] short:h-[calc(100svh-7.5rem)]"
               style={{ perspective: 1800 }}
             >
-              <div className="absolute inset-x-0 top-0 bottom-7 md:bottom-10">
+              <div className="absolute inset-x-0 top-0 bottom-7 md:bottom-10 short:bottom-3">
                 {skillCategories.map((skill, i) => (
                   <SkillStackCard
                     key={skill.title}
@@ -3661,7 +3775,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="md:hidden flex items-center gap-2.5 mt-3">
+            <div className="md:hidden short:hidden flex items-center gap-2.5 mt-3">
               {skillCategories.map((skill, i) => (
                 <StackProgressDot
                   key={skill.title}
@@ -3683,7 +3797,7 @@ export default function Home() {
           className="relative"
           style={{ height: `${(experience.length + 2) * 75 + 100}vh` }}
         >
-          <div className="sticky top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-5 md:px-6 pt-20 md:pt-24 pb-4 md:pb-2">
+          <div className="sticky top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-5 md:px-6 pt-20 md:pt-24 pb-4 md:pb-2 short:pt-[4.5rem] short:pb-2">
             <ExperienceBook progress={bookProgress} />
           </div>
         </div>
