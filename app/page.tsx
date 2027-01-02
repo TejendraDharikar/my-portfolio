@@ -89,7 +89,9 @@ const display = Instrument_Serif({
 });
 const body = DM_Sans({ subsets: ["latin"], variable: "--font-body" });
 
-/* ---------- Motion variants ---------- */
+/* ---------- Motion variants ----------
+   `transitionEnd` clears what an animation leaves behind: a leftover 3D transform or `blur(0px)` keeps the
+   element on its own GPU layer for good, and dozens of those make scrolling stutter. */
 const fadeInUp: Variants = {
   hidden: {
     opacity: 0,
@@ -105,6 +107,7 @@ const fadeInUp: Variants = {
     filter: "blur(0px)",
     transformPerspective: 900,
     transition: { duration: 0.85, ease: [0.22, 1, 0.36, 1] },
+    transitionEnd: { transformPerspective: 0, filter: "none" },
   },
 };
 
@@ -115,25 +118,30 @@ const flipCell: Variants = {
     rotateY: 0,
     transformPerspective: 800,
     transition: { duration: 0.9, ease: [0.22, 1, 0.36, 1] },
+    transitionEnd: { transformPerspective: 0 },
   },
 };
 
 /* Skill tiles: dealt face-down, then flipped up one after another */
 const tileDeal: Variants = {
   hidden: { transition: { staggerChildren: 0.03, staggerDirection: -1 } },
-  visible: { transition: { staggerChildren: 0.07, delayChildren: 0.15 } },
+  visible: { transition: { staggerChildren: 0.04, delayChildren: 0.05 } },
 };
 
+/* Each pose is one `transform` string so the browser can run the flip itself instead of in JavaScript. */
+const tilePose = (y: number, rotateX: number, rotateY: number, scale: number) =>
+  `perspective(800px) translateY(${y}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(${scale})`;
+
 const tileFlip: Variants = {
-  hidden: { opacity: 0, rotateY: -95, y: 14, scale: 0.9 },
+  hidden: { opacity: 0, transform: tilePose(14, 0, -95, 0.9) },
   visible: {
     opacity: 1,
-    rotateY: 0,
-    y: 0,
-    scale: 1,
-    transition: { type: "spring", stiffness: 220, damping: 20 },
+    transform: tilePose(0, 0, 0, 1),
+    transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] },
   },
 };
+
+const tileFade: Variants = { hidden: { opacity: 0 }, visible: { opacity: 1 } };
 
 const stagger: Variants = {
   hidden: { opacity: 0 },
@@ -247,6 +255,18 @@ function useParallax() {
   return { mx, my };
 }
 
+/* Pauses endless decorative animations (`.loop` in globals.css) while they are off screen. */
+function usePauseOffscreenLoops() {
+  useEffect(() => {
+    const seen = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.target.classList.toggle("loop-paused", !e.isIntersecting)),
+      { rootMargin: "120px" },
+    );
+    document.querySelectorAll(".loop").forEach((el) => seen.observe(el));
+    return () => seen.disconnect();
+  }, []);
+}
+
 /* True on mouse/trackpad devices. Touch devices get scroll- or tilt-driven versions of hover effects. */
 function useFinePointer() {
   return useSyncExternalStore(
@@ -341,12 +361,11 @@ function ShapeDivider({
         {layers.map((layer, i) => {
           const d = `${layer.edge} L${layer.x1},140 L${layer.x0},140 Z`;
           return layer.drift ? (
-            <motion.path
+            <path
               key={i}
               d={d}
-              style={{ fill, opacity: layer.opacity }}
-              animate={{ x: [0, layer.drift, 0] }}
-              transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
+              className="loop loop-drift"
+              style={{ fill, opacity: layer.opacity, ["--drift" as never]: `${layer.drift}px` }}
             />
           ) : (
             <path key={i} d={d} style={{ fill, opacity: layer.opacity }} />
@@ -545,11 +564,10 @@ function RotatingSeal({
       animate={{ scale: 1, rotate: 0 }}
       transition={{ delay: INTRO_DELAY + 1.3, type: "spring", stiffness: 110, damping: 14 }}
     >
-      <motion.svg
+      <svg
         viewBox="0 0 200 200"
-        className="absolute inset-0 w-full h-full"
-        animate={{ rotate: 360 }}
-        transition={{ duration: 24, repeat: Infinity, ease: "linear" }}
+        className="loop loop-spin absolute inset-0 w-full h-full"
+        style={{ animationDuration: "24s" }}
       >
         <defs>
           <path
@@ -570,7 +588,7 @@ function RotatingSeal({
             Fullstack dev · Nepal · Open to work ·
           </textPath>
         </text>
-      </motion.svg>
+      </svg>
       <span className="absolute inset-[31%] rounded-full grid place-items-center bg-[var(--accent)] text-white text-xl transition-transform duration-300 group-hover:scale-110">
         <FiArrowDown />
       </span>
@@ -710,7 +728,7 @@ function TechMarquee({
           "linear-gradient(to right, transparent, black 8%, black 92%, transparent)",
       }}
     >
-      <div className="flex w-max gap-12 animate-marquee">
+      <div className="flex w-max gap-12 loop animate-marquee">
         {loop.map((t, i) => (
           <div
             key={`${t.name}-${i}`}
@@ -742,7 +760,7 @@ type DeckPose = {
   rotateX: number;
   rotate: number;
   opacity: number;
-  brightness: number;
+  shade: number;
 };
 
 /** Pose of card `index` when the deck sits at `pos` (0 = first card on top; fractional while animating). */
@@ -756,7 +774,7 @@ function deckPose(pos: number, index: number): DeckPose {
       rotateX: 0,
       rotate: 0,
       opacity: rel > 2.4 ? 0 : 1,
-      brightness: 1 - depth * 0.2,
+      shade: depth * 0.2,
     };
   }
   const t = Math.min(1, -rel);
@@ -766,7 +784,7 @@ function deckPose(pos: number, index: number): DeckPose {
     rotateX: t * 30,
     rotate: -t * 8,
     opacity: t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45,
-    brightness: 1 + t * 0.1,
+    shade: 0,
   };
 }
 
@@ -778,12 +796,11 @@ const INK = "#17130f";
 function PanelRings({ index, color }: { index: number; color: string }) {
   const dashes = ["0", "2 10", "18 8"][index % 3];
   return (
-    <motion.svg
+    <svg
       aria-hidden
       viewBox="0 0 200 200"
-      className="absolute -right-16 -top-16 w-56 h-56 md:w-80 md:h-80"
-      animate={{ rotate: index % 2 ? -360 : 360 }}
-      transition={{ duration: 70, repeat: Infinity, ease: "linear" }}
+      className="loop loop-spin absolute -right-16 -top-16 w-56 h-56 md:w-80 md:h-80"
+      style={{ animationDuration: "70s", animationDirection: index % 2 ? "reverse" : "normal" }}
     >
       {[30, 50, 70, 90].map((r, i) => (
         <circle
@@ -800,7 +817,7 @@ function PanelRings({ index, color }: { index: number; color: string }) {
         />
       ))}
       <circle cx="100" cy="10" r="4" fill={color} opacity="0.6" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -822,29 +839,33 @@ function SkillStackCard({
   const rotateX = useTransform(pos, (v) => deckPose(v, index).rotateX);
   const rotate = useTransform(pos, (v) => deckPose(v, index).rotate);
   const opacity = useTransform(pos, (v) => deckPose(v, index).opacity);
-  // Brightness only (no blur): a blur filter on a full-size card is a heavy repaint on phones.
-  const filter = useTransform(pos, (v) => `brightness(${deckPose(v, index).brightness.toFixed(3)})`);
+  // Waiting cards are darkened by a shade on top. A CSS filter here would redraw the whole card every frame.
+  const shade = useTransform(pos, (v) => deckPose(v, index).shade);
+  // Cards that can't be seen are hidden outright, which also pauses the animations inside them.
+  const visibility = useTransform(opacity, (v) => (v > 0 ? "visible" : "hidden"));
   // Tiles stay face-down while the card waits in the pile, and flip up once it is on top.
   const cardRef = useRef<HTMLDivElement>(null);
   const inView = useInView(cardRef, { amount: 0.3 });
   const [dealt, setDealt] = useState(index === 0);
+  const reduce = useReducedMotion();
   useMotionValueEvent(pos, "change", (v) => {
-    const next = Math.round(v) >= index;
-    setDealt((prev) => (prev === next ? prev : next));
+    setDealt(Math.round(v) >= index);
+    // Set on the element directly: re-rendering the whole card halfway through a swap drops frames.
+    cardRef.current?.classList.toggle("loops-off", Math.round(v) !== index);
   });
   const CategoryIcon = skill.icon;
 
   return (
     <motion.div
       ref={cardRef}
-      className="absolute inset-0"
+      className={`absolute inset-0 will-change-transform ${index === 0 ? "" : "loops-off"}`}
       style={{
         y,
         scale,
         rotateX,
         rotate,
         opacity,
-        filter,
+        visibility,
         originY: 1,
         transformPerspective: 1400,
         zIndex: total - index,
@@ -884,14 +905,12 @@ function SkillStackCard({
               <span className="text-xs md:text-sm tracking-[0.2em] uppercase opacity-80">
                 No. {String(index + 1).padStart(2, "0")}
               </span>
-              <motion.span
-                className="grid place-items-center w-10 h-10 md:w-12 md:h-12 rounded-full"
+              <span
+                className="loop loop-coin grid place-items-center w-10 h-10 md:w-12 md:h-12 rounded-full"
                 style={{ backgroundColor: `${skill.color.fg}22`, border: `1px solid ${skill.color.fg}44` }}
-                animate={{ rotateY: [0, 180, 360] }}
-                transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", repeatDelay: 2 }}
               >
                 <CategoryIcon size={18} />
-              </motion.span>
+              </span>
             </div>
             <div className="relative mt-3 md:mt-auto">
               <h3
@@ -917,7 +936,6 @@ function SkillStackCard({
             </div>
             <motion.ul
               className="grid grid-cols-2 lg:grid-cols-3 short:grid-cols-3 gap-2 [@media(max-width:767px)_and_(max-height:660px)]:gap-1.5 md:gap-3 short:gap-1.5"
-              style={{ perspective: 800 }}
               variants={tileDeal}
               initial="hidden"
               animate={dealt && inView ? "visible" : "hidden"}
@@ -927,9 +945,9 @@ function SkillStackCard({
                 return (
                   <motion.li
                     key={item.name}
-                    variants={tileFlip}
-                    whileHover={{ y: -6, rotateX: 10, rotateY: -10, scale: 1.04 }}
-                    transition={{ type: "spring", stiffness: 300, damping: 18 }}
+                    variants={reduce ? tileFade : tileFlip}
+                    whileHover={reduce ? undefined : { transform: tilePose(-6, 10, -10, 1.04) }}
+                    transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                     className="group/tool relative flex items-center gap-2.5 md:gap-3 rounded-2xl border border-[#17130f]/10 bg-white/55 p-2 sm:p-2.5 md:p-3 short:p-1.5 short:gap-2 [@media(min-height:821px)]:lg:flex-col [@media(min-height:821px)]:lg:items-start [@media(min-height:821px)]:lg:p-4 hover:bg-white hover:shadow-[0_18px_30px_-18px_rgba(0,0,0,0.45)] transition-colors"
                   >
                     <span
@@ -976,12 +994,9 @@ function SkillStackCard({
                   >
                     {next.title}
                   </span>
-                  <motion.span
-                    animate={{ y: [0, 3, 0] }}
-                    transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
-                  >
+                  <span className="loop loop-nudge">
                     <FiArrowDown size={13} />
-                  </motion.span>
+                  </span>
                 </span>
               ) : (
                 <span
@@ -995,6 +1010,11 @@ function SkillStackCard({
           </div>
         </div>
       </SpotlightCard>
+      <motion.div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-[28px] bg-black"
+        style={{ opacity: shade }}
+      />
     </motion.div>
   );
 }
@@ -1020,20 +1040,19 @@ function BackdropIcon({
   const presence = useTransform(pos, (v) => Math.max(0, 1 - Math.abs(v - index) * 1.4));
   const y = useTransform(pos, (v) => (index - v) * (220 + i * 40));
   const scale = useTransform(presence, [0, 1], [0.4, 1]);
+  const visibility = useTransform(presence, (v) => (v > 0 ? "visible" : "hidden"));
   const color = item.color.startsWith("var(") ? "#f1ebe0" : item.color;
   return (
     <motion.div
-      className="absolute"
-      style={{ left: `${slot[0]}%`, top: `${slot[1]}%`, y, opacity: presence, scale }}
+      className="absolute will-change-transform"
+      style={{ left: `${slot[0]}%`, top: `${slot[1]}%`, y, opacity: presence, scale, visibility }}
     >
-      <motion.div
-        className="grid place-items-center w-12 h-12 lg:w-14 lg:h-14 rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-sm shadow-[0_20px_40px_-20px_rgba(0,0,0,0.8)]"
-        style={{ transformPerspective: 500 }}
-        animate={{ y: [0, -12, 0], rotateY: [0, 25, -25, 0], rotateX: [0, -15, 10, 0] }}
-        transition={{ duration: 6 + i, repeat: Infinity, ease: "easeInOut", delay: i * 0.4 }}
+      <div
+        className="loop loop-float grid place-items-center w-12 h-12 lg:w-14 lg:h-14 rounded-2xl border border-white/10 bg-white/[0.06] shadow-[0_20px_40px_-20px_rgba(0,0,0,0.8)]"
+        style={{ animationDuration: `${6 + i}s`, animationDelay: `${i * 0.4}s` }}
       >
         <item.icon size={22} style={{ color }} />
-      </motion.div>
+      </div>
     </motion.div>
   );
 }
@@ -1053,7 +1072,7 @@ function BackdropLayer({
   return (
     <>
       <motion.div
-        className="absolute left-1/2 top-[58%] w-[110vw] md:w-[80vw] max-w-[1100px] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full"
+        className="will-change-[opacity] absolute left-1/2 top-[58%] w-[110vw] md:w-[80vw] max-w-[1100px] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full"
         style={{
           opacity: glow,
           background: `radial-gradient(circle, ${skill.color.bg} 0%, transparent 62%)`,
@@ -1095,7 +1114,7 @@ function SkillCounter({ pos }: { pos: MotionValue<number> }) {
       style={{ fontFamily: "var(--font-display)" }}
     >
       <span className="relative inline-block h-[1em] overflow-hidden italic text-[var(--accent)]">
-        <motion.span className="flex flex-col" style={{ y }}>
+        <motion.span className="flex flex-col will-change-transform" style={{ y }}>
           {skillCategories.map((_, i) => (
             <span key={i} className="h-[1em] leading-none">
               {String(i + 1).padStart(2, "0")}
@@ -1122,13 +1141,21 @@ function StackProgressDot({
 }) {
   const presence = useTransform(pos, (v) => Math.max(0, 1 - Math.abs(v - index)));
   const opacity = useTransform(presence, [0, 1], [0.35, 1]);
-  const width = useTransform(presence, [0, 1], [8, 28]);
+  // Two dots that slide apart and a bar that stretches between them: the same growing pill as animating
+  // `width`, without laying out the row again on every frame.
+  const left = useTransform(presence, [0, 1], [10, 0]);
+  const right = useTransform(presence, [0, 1], [-10, 0]);
+  const dot = "absolute top-0 w-2 h-2 rounded-full will-change-transform";
 
   return (
-    <motion.span
-      className="h-2 rounded-full"
-      style={{ opacity, width, backgroundColor: color }}
-    />
+    <motion.span className="relative block w-7 h-2 will-change-[opacity]" style={{ opacity }}>
+      <motion.span className={`${dot} left-0`} style={{ x: left, backgroundColor: color }} />
+      <motion.span
+        className="absolute inset-y-0 left-1 right-1 will-change-transform"
+        style={{ scaleX: presence, backgroundColor: color }}
+      />
+      <motion.span className={`${dot} right-0`} style={{ x: right, backgroundColor: color }} />
+    </motion.span>
   );
 }
 
@@ -2140,7 +2167,7 @@ function FeaturedMockup({ project }: { project: Project }) {
           style={{ transform: "translateZ(90px)", backgroundColor: fg, color: bg }}
         >
           <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75" style={{ backgroundColor: ink }} />
+            <span className="loop animate-ping absolute inline-flex h-full w-full rounded-full opacity-75" style={{ backgroundColor: ink }} />
             <span className="relative inline-flex rounded-full h-2 w-2" style={{ backgroundColor: ink }} />
           </span>
           Live in production
@@ -2154,11 +2181,9 @@ function FeaturedProject({ project, index = 0 }: { project: Project; index?: num
   const { bg, fg, ink } = project.color;
   const ref = useRef<HTMLElement>(null);
   const reduce = useReducedMotion();
-  const springy = { stiffness: 120, damping: 28, mass: 0.4 };
-  const { scrollYProgress: enterRaw } = useScroll({ target: ref, offset: ["start end", "start 0.6"] });
-  const { scrollYProgress: exitRaw } = useScroll({ target: ref, offset: ["end 0.55", "end start"] });
-  const enter = useSpring(enterRaw, springy);
-  const exit = useSpring(exitRaw, springy);
+  // Tied straight to the scroll: a spring in between made the cards trail behind the page.
+  const { scrollYProgress: enter } = useScroll({ target: ref, offset: ["start end", "start 0.6"] });
+  const { scrollYProgress: exit } = useScroll({ target: ref, offset: ["end 0.55", "end start"] });
   const rotateX = useTransform([enter, exit], ([a, b]: number[]) => 22 * (1 - a) + 14 * b);
   const scale = useTransform([enter, exit], ([a, b]: number[]) => 0.88 + 0.12 * a - 0.08 * b);
   const y = useTransform(enter, [0, 1], [90, 0]);
@@ -2437,32 +2462,24 @@ function ContactMarquee() {
   const phrase = (
     <>
       <span className="italic">Let&apos;s build something together</span>
-      <motion.span
-        className="inline-block mx-[0.35em] text-[var(--accent)] not-italic"
-        animate={{ rotate: 360 }}
-        transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
-      >
+      <span className="loop loop-spin inline-block mx-[0.35em] text-[var(--accent)] not-italic" style={{ animationDuration: "8s" }}>
         ✺
-      </motion.span>
+      </span>
       <span
         className="text-transparent"
         style={{ WebkitTextStroke: "1.5px currentColor" }}
       >
         Say hello
       </span>
-      <motion.span
-        className="inline-block mx-[0.35em] text-[var(--accent)]"
-        animate={{ rotate: 360 }}
-        transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
-      >
+      <span className="loop loop-spin inline-block mx-[0.35em] text-[var(--accent)]" style={{ animationDuration: "8s" }}>
         ✺
-      </motion.span>
+      </span>
     </>
   );
   return (
     <div className="relative -mx-6 overflow-hidden py-2 border-y border-[var(--border)]">
       <div
-        className="flex w-max whitespace-nowrap animate-marquee text-[clamp(3.5rem,11vw,9rem)] leading-[1.1]"
+        className="flex w-max whitespace-nowrap loop animate-marquee text-[clamp(3.5rem,11vw,9rem)] leading-[1.1]"
         style={{ fontFamily: "var(--font-display)", animationDuration: "40s" }}
       >
         <span className="pr-[0.35em]">{phrase}</span>
@@ -2479,7 +2496,7 @@ function AvailabilityCard() {
       <div className="p-5 md:p-6 border-r border-[var(--border-strong)]">
         <p className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">
           <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#9fe0a8] opacity-75" />
+            <span className="loop animate-ping absolute inline-flex h-full w-full rounded-full bg-[#9fe0a8] opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-[#9fe0a8]" />
           </span>
           Status
@@ -2720,11 +2737,10 @@ function BackToTopSeal() {
       aria-label="Back to top"
       className="group relative grid place-items-center w-28 h-28 md:w-32 md:h-32 shrink-0"
     >
-      <motion.svg
+      <svg
         viewBox="0 0 200 200"
-        className="absolute inset-0 w-full h-full"
-        animate={{ rotate: 360 }}
-        transition={{ duration: 18, repeat: Infinity, ease: "linear" }}
+        className="loop loop-spin absolute inset-0 w-full h-full"
+        style={{ animationDuration: "18s" }}
         aria-hidden
       >
         <defs>
@@ -2741,7 +2757,7 @@ function BackToTopSeal() {
         >
           <textPath href="#top-circle">Back to top · Back to top ·</textPath>
         </text>
-      </motion.svg>
+      </svg>
       <span className="relative grid place-items-center w-12 h-12 md:w-14 md:h-14 rounded-full bg-[var(--accent)] text-white text-lg transition-transform duration-500 group-hover:-translate-y-1.5 group-hover:scale-110">
         <FiArrowUp />
       </span>
@@ -3369,6 +3385,7 @@ export default function Home() {
   );
   const active = useScrollSpy(sectionIds);
   const scrolled = useScrolled();
+  usePauseOffscreenLoops();
   const { mx: heroMx, my: heroMy } = useParallax();
   // Hero tips back into the distance as you scroll past it, and drifts against the cursor.
   const { scrollY } = useScroll();
@@ -3391,7 +3408,7 @@ export default function Home() {
   useMotionValueEvent(skillsProgressRaw, "change", (p) => {
     skillsTarget.set(deckIndex(p, skillCategories.length));
   });
-  const skillsPos = useSpring(skillsTarget, { stiffness: 140, damping: 26 });
+  const skillsPos = useSpring(skillsTarget, { stiffness: 170, damping: 28 });
 
   // The Experience book: scroll picks the page, the book turns there by itself (see ExperienceBook).
   const bookRef = useRef<HTMLDivElement>(null);
@@ -3694,7 +3711,7 @@ export default function Home() {
           className="relative"
           style={{ height: `${skillCategories.length * 100}vh` }}
         >
-          <div className="sticky top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-20 pb-6 md:pb-10 short:pt-[4.5rem] short:pb-3">
+          <div className="sticky [content-visibility:auto] top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-20 pb-6 md:pb-10 short:pt-[4.5rem] short:pb-3">
             <SkillsBackdrop pos={skillsPos} />
             <div className="w-full max-w-5xl 2xl:max-w-6xl flex items-end justify-between gap-6 mb-4 md:mb-8 short:mb-2">
               <div>
@@ -3714,7 +3731,7 @@ export default function Home() {
               </div>
               <div className="flex flex-col items-end gap-3 pb-1">
                 <SkillCounter pos={skillsPos} />
-                <div className="hidden md:flex short:flex items-center gap-2.5">
+                <div className="hidden md:flex short:flex items-center gap-1">
                   {skillCategories.map((skill, i) => (
                     <StackProgressDot
                       key={skill.title}
@@ -3745,7 +3762,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="md:hidden short:hidden flex items-center gap-2.5 mt-3">
+            <div className="md:hidden short:hidden flex items-center gap-1 mt-3">
               {skillCategories.map((skill, i) => (
                 <StackProgressDot
                   key={skill.title}
@@ -3767,7 +3784,7 @@ export default function Home() {
           className="relative"
           style={{ height: `${(experience.length + 2) * 75 + 100}vh` }}
         >
-          <div className="sticky top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-5 md:px-6 pt-20 md:pt-24 pb-4 md:pb-2 short:pt-[4.5rem] short:pb-2">
+          <div className="sticky [content-visibility:auto] top-0 h-[100svh] isolate flex flex-col items-center justify-center overflow-hidden px-5 md:px-6 pt-20 md:pt-24 pb-4 md:pb-2 short:pt-[4.5rem] short:pb-2">
             <ExperienceBook progress={bookProgress} />
           </div>
         </div>
@@ -3780,8 +3797,8 @@ export default function Home() {
         className="sec sec-projects pt-24 md:pt-32 pb-40 md:pb-52 px-6 overflow-x-clip"
       >
         <ShapeDivider variant="curve" fill="var(--bg-contact)" />
-        <SectionRise className="relative z-[2] max-w-6xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 md:mb-16">
+        <div className="relative z-[2] max-w-6xl mx-auto">
+          <SectionRise className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 md:mb-16">
             <div>
               <Eyebrow n="03">Selected work</Eyebrow>
               <motion.h2
@@ -3808,7 +3825,7 @@ export default function Home() {
               A production build for a paying client, my live products, plus the
               apps I&apos;ve made to learn, ship, and sharpen the stack.
             </motion.p>
-          </div>
+          </SectionRise>
 
           <div className="flex flex-col gap-6 md:gap-8">
             {projects.slice(0, featuredCount).map((project, i) => (
@@ -3816,7 +3833,7 @@ export default function Home() {
             ))}
           </div>
           <ProjectIndex items={projects.slice(featuredCount)} startAt={featuredCount + 1} />
-        </SectionRise>
+        </div>
       </section>
 
       {/* Contact */}

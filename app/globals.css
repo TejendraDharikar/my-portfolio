@@ -220,6 +220,72 @@ body {
   animation-play-state: paused;
 }
 
+/* ---------- Endless decorative motion ----------
+   Plain CSS so the browser can run it without JavaScript. Switched off when off screen (see
+   usePauseOffscreenLoops) and paused inside Skills cards that aren't on top. */
+@keyframes loop-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes loop-coin {
+  from {
+    transform: rotateY(0deg);
+  }
+  75%,
+  to {
+    transform: rotateY(360deg);
+  }
+}
+@keyframes loop-nudge {
+  50% {
+    transform: translateY(3px);
+  }
+}
+@keyframes loop-drift {
+  50% {
+    transform: translateX(var(--drift));
+  }
+}
+@keyframes loop-float {
+  0%,
+  to {
+    transform: perspective(500px) translateY(0) rotateY(0deg) rotateX(0deg);
+  }
+  33% {
+    transform: perspective(500px) translateY(-8px) rotateY(25deg) rotateX(-15deg);
+  }
+  66% {
+    transform: perspective(500px) translateY(-8px) rotateY(-25deg) rotateX(10deg);
+  }
+}
+.loop-spin {
+  animation: loop-spin 24s linear infinite;
+}
+.loop-coin {
+  animation: loop-coin 8s ease-in-out infinite;
+}
+.loop-nudge {
+  animation: loop-nudge 1.4s ease-in-out infinite;
+}
+.loop-drift {
+  animation: loop-drift 16s ease-in-out infinite;
+}
+.loop-float {
+  animation: loop-float 6s ease-in-out infinite;
+}
+.loops-off .loop {
+  animation-play-state: paused;
+}
+.loop.loop-paused {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loop {
+    animation: none;
+  }
+}
+
 /* Contact band: cool cream-tinted secondary text for the indigo background */
 [data-theme] .sec-contact {
   --text-secondary: rgba(236, 232, 245, 0.86);
