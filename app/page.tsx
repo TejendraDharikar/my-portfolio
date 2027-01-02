@@ -1015,7 +1015,7 @@ function SkillStackCard({
 
             <div className="mt-auto pt-2 md:pt-3 flex items-center justify-between gap-3 text-xs md:text-sm text-[#7a7066]">
               <span className="md:hidden">{skill.items.length} tools</span>
-              <span className="hidden md:block">Scroll to shuffle</span>
+              <span className="hidden md:block">Scroll to explore</span>
               {next ? (
                 <span className="flex items-center gap-2">
                   Next
@@ -1034,7 +1034,7 @@ function SkillStackCard({
                   className="italic text-base md:text-lg text-[#17130f]"
                   style={{ fontFamily: "var(--font-display)" }}
                 >
-                  That&apos;s the stack.
+                  Next: Experience
                 </span>
               )}
             </div>
@@ -1346,7 +1346,7 @@ function CoverOutside({ back = false }: { back?: boolean }) {
             </h3>
             <span className={`${compact ? "my-2" : "my-4"} h-px w-16 bg-[#d9b26a]/60`} />
             <p className="text-[10px] md:text-xs tracking-[0.35em] uppercase opacity-80">
-              A working journal
+              Career &amp; education
             </p>
           </div>
           <p
@@ -1462,7 +1462,7 @@ function CurrentStamp() {
         <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" strokeWidth="3" />
         <circle cx="60" cy="60" r="33" fill="none" stroke="currentColor" strokeWidth="1.5" />
         <text style={{ fill: "currentColor", fontSize: 12, letterSpacing: 3, fontWeight: 700, textTransform: "uppercase", fontFamily: "var(--font-body)" }}>
-          <textPath href="#stamp-ring">Current role · still writing ·</textPath>
+          <textPath href="#stamp-ring">Current role · SkillPrompt ·</textPath>
         </text>
         <text x="60" y="67" textAnchor="middle" style={{ fill: "currentColor", fontSize: 22, fontStyle: "italic", fontFamily: "var(--font-display)" }}>
           Now
@@ -1583,7 +1583,7 @@ function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
         className={compact ? "hidden" : "hidden md:block text-2xl italic mb-5"}
         style={{ fontFamily: "var(--font-display)" }}
       >
-        Notes from {job.org.split(",")[0]}
+        {job.points.length > 0 ? "Key contributions" : "Overview"}
       </p>
 
       <ChapterProject job={job} />
@@ -1605,8 +1605,8 @@ function ChapterNotes({ job, n }: { job: Chapter; n: number }) {
       ) : (
         <div className="text-[13px] md:text-[15px] leading-relaxed">
           <p className="opacity-85">
-            Where it started — the degree that runs alongside everything else in
-            this book.
+            A degree in computer systems and information technology, pursued
+            alongside professional development work.
           </p>
           <div className="mt-6 md:mt-8">
             <div className="flex justify-between text-xs italic opacity-70" style={{ fontFamily: "var(--font-display)", fontSize: "1rem" }}>
@@ -1870,17 +1870,17 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
               className={`${compact ? "mt-2 text-[1.85rem]" : "mt-3 text-[2.2rem] md:text-[3.4rem]"} leading-[1] italic`}
               style={{ fontFamily: "var(--font-display)" }}
             >
-              The next chapter is still unwritten.
+              Ready for the next chapter.
             </p>
             <p className={`${compact ? "mt-3" : "mt-5"} text-sm md:text-base opacity-75 max-w-xs`}>
-              Open to remote fullstack and backend roles — maybe it&apos;s with your team.
+              Available for remote fullstack and backend roles.
             </p>
             <a
               href="#contact"
               className={`${compact ? "mt-3" : "mt-6"} self-start inline-flex items-center gap-2 text-sm md:text-base italic underline underline-offset-4`}
               style={{ fontFamily: "var(--font-display)", color: BOOK_RED, fontSize: "1.25rem" }}
             >
-              Write it with me <FiArrowUpRight size={16} />
+              Discuss an opportunity <FiArrowUpRight size={16} />
             </a>
           </Paper>
         ),
@@ -1902,8 +1902,8 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
               </li>
             ))}
           </ul>
-          <p className="mt-auto pb-4 text-center text-4xl md:text-5xl italic" style={{ fontFamily: "var(--font-display)" }}>
-            Fin.
+          <p className="mt-auto pb-1 md:pb-4 text-center text-xl md:text-3xl short:text-lg whitespace-nowrap italic" style={{ fontFamily: "var(--font-display)" }}>
+            Thank you for reading.
           </p>
         </Paper>
       ),
@@ -1917,7 +1917,7 @@ function ExperienceBook({ progress }: { progress: MotionValue<number> }) {
       <div className="w-full max-w-5xl 2xl:max-w-6xl flex items-end justify-between gap-6 mb-5 md:mb-7 short:mb-2">
         <div>
           <div className="short:hidden">
-            <Eyebrow n="02">Where I&apos;ve worked &amp; studied</Eyebrow>
+            <Eyebrow n="02">Career &amp; education</Eyebrow>
           </div>
           <motion.h2
             variants={fadeInUp}
@@ -2369,7 +2369,7 @@ function ProjectIndex({ items, startAt }: { items: Project[]; startAt: number })
     >
       <div className="flex items-end justify-between mb-6 md:mb-8">
         <p className="text-2xl md:text-3xl italic" style={{ fontFamily: "var(--font-display)" }}>
-          More from the workbench
+          More projects
         </p>
         <p className="text-xs md:text-sm text-[var(--text-muted)]">{String(items.length).padStart(2, "0")} projects</p>
       </div>
@@ -2503,7 +2503,7 @@ function useNepalTime() {
 function ContactMarquee() {
   const phrase = (
     <>
-      <span className="italic">Let&apos;s build something together</span>
+      <span className="italic">Let&apos;s work together</span>
       <span className="loop loop-spin inline-block mx-[0.35em] text-[var(--accent)] not-italic" style={{ animationDuration: "8s" }}>
         ✺
       </span>
@@ -2511,7 +2511,7 @@ function ContactMarquee() {
         className="text-transparent"
         style={{ WebkitTextStroke: "1.5px currentColor" }}
       >
-        Say hello
+        Open to remote roles
       </span>
       <span className="loop loop-spin inline-block mx-[0.35em] text-[var(--accent)]" style={{ animationDuration: "8s" }}>
         ✺
@@ -2658,7 +2658,7 @@ function Postcard() {
 
   const send = (e: React.FormEvent) => {
     e.preventDefault();
-    const subject = name ? `Hello from ${name}` : "Hello from your portfolio";
+    const subject = name ? `Portfolio enquiry from ${name}` : "Portfolio enquiry";
     const body = message ? `${message}\n\n— ${name || "A visitor"}` : "";
     window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
@@ -2693,7 +2693,7 @@ function Postcard() {
         <div>
           <p className="text-[11px] uppercase tracking-[0.35em] opacity-60">Post card</p>
           <p className="mt-1 text-3xl md:text-4xl italic" style={{ fontFamily: "var(--font-display)" }}>
-            Greetings!
+            Hello,
           </p>
         </div>
 
@@ -2876,10 +2876,10 @@ function SiteFooter() {
             <span className="text-[var(--accent)] text-lg italic" style={{ fontFamily: "var(--font-display)" }}>
               (05)
             </span>
-            Fin.
+            Thank you
           </p>
           <p className="text-4xl md:text-5xl leading-[1.02]" style={{ fontFamily: "var(--font-display)" }}>
-            Thanks for scrolling <span className="italic text-[var(--accent-2)]">all the way down.</span>
+            Let&apos;s build something <span className="italic text-[var(--accent-2)]">great together.</span>
           </p>
           <a
             href="#contact"
@@ -2913,7 +2913,7 @@ function SiteFooter() {
         </nav>
 
         <div className="md:col-span-2">
-          <p className="text-xs uppercase tracking-[0.25em] text-[var(--text-muted)] mb-4">Elsewhere</p>
+          <p className="text-xs uppercase tracking-[0.25em] text-[var(--text-muted)] mb-4">Connect</p>
           <ul className="space-y-2">
             {socials.map(({ label, href }) => (
               <li key={label}>
@@ -3179,7 +3179,7 @@ type SkillCategory = {
 const skillCategories: SkillCategory[] = [
   {
     title: "Frontend",
-    description: "Interfaces that feel fast and stay maintainable.",
+    description: "Fast, responsive interfaces that are easy to use and maintain.",
     tint: "accent-2",
     icon: FiLayout,
     focus: ["Component architecture", "Responsive, accessible UI", "Server state & forms"],
@@ -3196,7 +3196,7 @@ const skillCategories: SkillCategory[] = [
   },
   {
     title: "Backend",
-    description: "REST APIs and services for production applications.",
+    description: "Well-structured REST APIs with validated data and typed contracts.",
     tint: "accent",
     icon: FiServer,
     focus: ["REST API design", "Schema validation", "ORM models & migrations"],
@@ -3212,7 +3212,7 @@ const skillCategories: SkillCategory[] = [
   },
   {
     title: "Databases & Tools",
-    description: "Storage, versioning, and the tools that keep teams in sync.",
+    description: "Reliable data storage, version control and everyday development tools.",
     tint: "accent-3",
     icon: FiDatabase,
     focus: ["Relational & document data", "Git-based workflows", "Cloud & API tooling"],
@@ -3257,10 +3257,10 @@ const experience: {
     year: "Now",
     short: "Part-time · SkillPrompt",
     points: [
-      "Built and maintained REST APIs using Express.js and Prisma ORM",
-      "Developed new frontend pages and features with Next.js and TypeScript",
-      "Identified and fixed bugs across a live production application",
-      "Collaborated with a cross-functional development team",
+      "Build and maintain REST APIs for a live product with Express.js and Prisma ORM",
+      "Deliver new pages and features end to end with Next.js and TypeScript",
+      "Resolve issues across the frontend and backend in production",
+      "Collaborate with a cross-functional team on a shared codebase",
     ],
   },
   {
@@ -3276,9 +3276,9 @@ const experience: {
     year: "Jun ’26",
     short: "Freelance · Manjushree",
     points: [
-      "Independently designed, built, and deployed a full production website with a public site and private admin panel",
-      "Built the admin panel with complete CRUD for doctors and appointments",
-      "Used TypeScript, Next.js, Express.js, Prisma ORM, and PostgreSQL end-to-end; handled deployment and delivery solo",
+      "Designed, built and deployed a healthcare clinic's complete website, working independently from start to finish",
+      "Created a private admin panel for managing doctor profiles and patient appointments",
+      "Owned the full stack, from TypeScript, Next.js and Express.js to PostgreSQL, deployment and client delivery",
     ],
   },
   {
@@ -3293,8 +3293,8 @@ const experience: {
     year: "Jan ’26",
     short: "Intern · SkillPrompt",
     points: [
-      "Completed a structured internship working hands-on with a production-level web application",
-      "Built foundational experience with the team's tech stack and development workflow ahead of transitioning into a paid role",
+      "Completed a five-month internship working hands-on with a production web application",
+      "Learned the team's stack and development workflow in practice, then moved into a paid developer role",
     ],
   },
   {
@@ -3346,7 +3346,7 @@ const projects: {
 }[] = [
   {
     title: "Manjushree Clinic",
-    desc: "Full production website + admin dashboard for a healthcare clinic client — public site, appointment booking, admin CRUD for doctors and appointments.",
+    desc: "A complete website and admin dashboard for a healthcare clinic. Patients can explore services and book appointments, while staff manage doctors and bookings in one place.",
     tag: "Client work",
     art: "clinic",
     color: { bg: "#2f4a3a", fg: "#f1ebe0", ink: "#e9a23b" },
@@ -3357,7 +3357,7 @@ const projects: {
   },
   {
     title: "Servo",
-    desc: "Local marketplace for booking cleaners, plumbers, electricians and movers with upfront prices and reviews from completed bookings only, plus monthly or nightly room rentals from local hosts.",
+    desc: "A local services marketplace for booking cleaners, plumbers, electricians and movers at upfront prices. Reviews come only from completed bookings, and local hosts can rent out rooms by the month or night.",
     tag: "Marketplace",
     art: "home",
     color: { bg: "#ef6a43", fg: "#17130f", ink: "#f1ebe0" },
@@ -3368,7 +3368,7 @@ const projects: {
   },
   {
     title: "Inframind",
-    desc: "AI-assisted DevOps dashboard that monitors server CPU, memory, disk and network, flags anomalies, raises alerts and pushes everything live to the browser. Alerts can be forwarded through webhooks.",
+    desc: "An AI-assisted DevOps dashboard that tracks server CPU, memory, disk and network in real time. It flags anomalies, raises alerts and forwards them to other tools through webhooks.",
     tag: "DevOps",
     art: "monitor",
     color: { bg: "#17130f", fg: "#f1ebe0", ink: "#e9a23b" },
@@ -3379,7 +3379,7 @@ const projects: {
   },
   {
     title: "Meridian",
-    desc: "Personal life tracker for activities, money, plans, projects and metrics, with an offline-ready web app (PWA) and an Expo mobile app on one API.",
+    desc: "A personal life tracker that brings activities, money, plans, projects and metrics together. One API powers both an offline-ready web app and an Expo mobile app.",
     tag: "Productivity",
     art: "meridian",
     color: { bg: "#f1ebe0", fg: "#2b3a67", ink: "#d9431f" },
@@ -3390,7 +3390,7 @@ const projects: {
   },
   {
     title: "Campus Mate",
-    desc: "Student management system web app for handling student records and administrative workflows.",
+    desc: "A student management system where teachers handle enrolments, grades, attendance and notices, and students view their own records.",
     tag: "Web app",
     art: "records",
     color: { bg: "#d9431f", fg: "#fbf3e6", ink: "#17130f" },
@@ -3400,7 +3400,7 @@ const projects: {
   },
   {
     title: "Chautari",
-    desc: "Mini social media platform with a feed and user interaction features.",
+    desc: "A social media web app with posts, profiles and sign-in, built on a typed React front end.",
     tag: "Social",
     art: "chautari",
     color: { bg: "#e9a23b", fg: "#17130f", ink: "#2f4a3a" },
@@ -3412,10 +3412,10 @@ const projects: {
 
 
 const stats: { label: string; value: string }[] = [
-  { label: "Projects shipped", value: String(projects.length) },
-  { label: "Production client site", value: "1" },
+  { label: "Projects built", value: String(projects.length) },
+  { label: "Client website in production", value: "1" },
   { label: "Hired after internship", value: "Jun 2026" },
-  { label: "CSIT, Pokhara University", value: "2027" },
+  { label: "Expected CSIT graduation", value: "2027" },
 ];
 
 /** The first entries of `projects` get the large featured card. */
@@ -3648,7 +3648,7 @@ export default function Home() {
             className="flex items-center gap-4 text-sm md:text-base text-[var(--text-secondary)] mb-6 md:mb-8"
           >
             <span className="h-px w-10 md:w-16 bg-[var(--accent)]" />
-            Tejendra Dharikar — fullstack developer, Nepal
+            Tejendra Dharikar — Fullstack Developer, Nepal
           </motion.p>
 
           <h1
@@ -3656,12 +3656,12 @@ export default function Home() {
             style={{ fontFamily: "var(--font-display)" }}
           >
             <span className="block">
-              <SplitText3D text="Building things" delay={INTRO_DELAY + 0.25} />
+              <SplitText3D text="Web products," delay={INTRO_DELAY + 0.25} />
             </span>
             <span className="block">
-              <SplitText3D text="that" delay={INTRO_DELAY + 0.6} />{" "}
+              <SplitText3D text="built" delay={INTRO_DELAY + 0.6} />{" "}
               <SplitText3D
-                text="hold together."
+                text="end to end."
                 delay={INTRO_DELAY + 0.75}
                 className="italic text-[var(--accent)]"
               />
@@ -3675,11 +3675,10 @@ export default function Home() {
               transition={{ delay: INTRO_DELAY + 1.1, duration: 0.7 }}
               className="text-base md:text-lg max-w-xl text-[var(--text-secondary)] leading-relaxed"
             >
-              I work across TypeScript, Next.js, Express.js, Prisma ORM, MySQL
-              and PostgreSQL — building APIs and interfaces for products real
-              users rely on. I&apos;ve shipped a full production site for a
-              paying client, and I currently build backend and frontend features
-              on a live product at SkillPrompt.
+              I build APIs and interfaces with TypeScript, Next.js, Express.js,
+              Prisma, PostgreSQL and MySQL. I delivered a complete production
+              website for a healthcare clinic, and I currently develop frontend
+              and backend features on a live product at SkillPrompt.
             </motion.p>
 
             <motion.div
@@ -3702,7 +3701,7 @@ export default function Home() {
                 className="group inline-flex items-center gap-2 font-medium text-[var(--text)]"
               >
                 <span className="relative">
-                  View work
+                  View my work
                   <span className="absolute left-0 -bottom-1 h-px w-full bg-current origin-right transition-transform duration-300 group-hover:scale-x-0" />
                 </span>
                 <FiArrowDown className="transition-transform duration-300 group-hover:translate-y-1" />
@@ -3762,7 +3761,7 @@ export default function Home() {
             <div className="w-full max-w-5xl 2xl:max-w-6xl flex items-end justify-between gap-6 mb-4 md:mb-8 short:mb-2">
               <div>
                 <div className="short:hidden">
-                  <Eyebrow n="01">What I work with</Eyebrow>
+                  <Eyebrow n="01">Technical expertise</Eyebrow>
                 </div>
                 <motion.h2
                   variants={fadeInUp}
@@ -3855,7 +3854,7 @@ export default function Home() {
                 className="text-[clamp(3.2rem,9vw,7.5rem)] leading-[0.9] tracking-[-0.02em]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                Things I&apos;ve <span className="italic text-[var(--accent)]">built</span>
+                Projects I&apos;ve <span className="italic text-[var(--accent)]">built</span>
                 <sup className="ml-2 text-2xl md:text-3xl text-[var(--text-muted)] align-super">
                   ({String(projects.length).padStart(2, "0")})
                 </sup>
@@ -3868,8 +3867,8 @@ export default function Home() {
               viewport={{ once: true }}
               className="max-w-xs text-sm md:text-base text-[var(--text-secondary)] leading-relaxed"
             >
-              A production build for a paying client, my live products, plus the
-              apps I&apos;ve made to learn, ship, and sharpen the stack.
+              A production website for a client, three live products of my own,
+              and two further web applications.
             </motion.p>
           </SectionRise>
 
@@ -3901,7 +3900,7 @@ export default function Home() {
               className="text-[clamp(2.8rem,6vw,4.75rem)] leading-[0.95] tracking-[-0.01em]"
               style={{ fontFamily: "var(--font-display)" }}
             >
-              Got a role or a project <span className="italic">in mind?</span>
+              Have a role or project <span className="italic">in mind?</span>
             </motion.h2>
             <motion.p
               variants={fadeInUp}
@@ -3910,8 +3909,8 @@ export default function Home() {
               viewport={{ once: true }}
               className="mt-5 text-base md:text-lg text-[var(--text-secondary)] max-w-md leading-relaxed"
             >
-              Open to remote fullstack and backend roles. Reach out — a short
-              note is plenty.
+              I&apos;m available for remote fullstack and backend roles. Tell me
+              about your team or project, and I&apos;d be glad to talk.
             </motion.p>
 
             <motion.div
@@ -3932,7 +3931,7 @@ export default function Home() {
               className="mt-10"
             >
               <p className="text-xs uppercase tracking-[0.25em] text-[var(--text-muted)] mb-3">
-                Write to me
+                Email me
               </p>
               <CopyEmail />
             </motion.div>
@@ -3961,7 +3960,7 @@ export default function Home() {
             <Postcard />
             <div>
               <p className="text-xs uppercase tracking-[0.25em] text-[var(--text-muted)] mb-3">
-                Elsewhere
+                Connect
               </p>
               <SocialRows />
             </div>
