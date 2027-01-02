@@ -24,6 +24,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type RefObject,
 } from "react";
 import {
   FaGithub,
@@ -181,31 +182,16 @@ function useScrollSpy(ids: string[]) {
   const [active, setActive] = useState(ids[0]);
 
   useEffect(() => {
-    let frame = 0;
+    const sections = ids.map((id) => document.getElementById(id)).filter((el) => el !== null);
     const update = () => {
-      frame = 0;
-      const line = window.innerHeight * 0.4;
-      const atBottom =
-        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      let current = ids[0];
-      for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top <= line) current = id;
-      }
-      if (atBottom) current = ids[ids.length - 1];
-      setActive((prev) => (prev === current ? prev : current));
+      const line = window.innerHeight * 0.4 + 1;
+      const passed = sections.filter((el) => el.getBoundingClientRect().top <= line);
+      setActive(passed.at(-1)?.id ?? ids[0]);
     };
-    const onScroll = () => {
-      if (!frame) frame = window.requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
+    // Runs only when a section crosses the line 40% down the screen, not on every scroll frame.
+    const line = new IntersectionObserver(update, { rootMargin: "-40% 0px -60% 0px" });
+    sections.forEach((el) => line.observe(el));
+    return () => line.disconnect();
   }, [ids]);
 
   return active;
@@ -280,20 +266,65 @@ function useFinePointer() {
   );
 }
 
+/* True on touch devices whose browser can tie an animation to the scroll by itself (the `touch-*` classes in
+   globals.css). Phones scroll on a separate thread, so anything JavaScript moves along with the page arrives a
+   frame or two late and looks jerky. Everywhere else, ScrollLink below does the same job. */
+const nativeScrollQueries = ["(pointer: fine)", "(prefers-reduced-motion: reduce)"];
+function useNativeScroll() {
+  return useSyncExternalStore(
+    (callback) => {
+      const lists = nativeScrollQueries.map((q) => window.matchMedia(q));
+      lists.forEach((l) => l.addEventListener("change", callback));
+      return () => lists.forEach((l) => l.removeEventListener("change", callback));
+    },
+    () =>
+      nativeScrollQueries.every((q) => !window.matchMedia(q).matches) &&
+      CSS.supports("animation-timeline", "view()"),
+    () => false,
+  );
+}
+
+type ScrollOffset = NonNullable<Parameters<typeof useScroll>[0]>["offset"];
+
+/* Feeds scroll progress into `to` while mounted, and puts it back to `rest` when removed. */
+function ScrollLink({
+  target,
+  offset,
+  to,
+  rest = 1,
+}: {
+  target?: RefObject<HTMLElement | null>;
+  offset?: ScrollOffset;
+  to: MotionValue<number>;
+  rest?: number;
+}) {
+  const { scrollYProgress } = useScroll(target ? { target, offset } : undefined);
+  useMotionValueEvent(scrollYProgress, "change", (p) => to.set(p));
+  useEffect(() => {
+    to.set(scrollYProgress.get());
+    return () => to.set(rest);
+  }, [scrollYProgress, to, rest]);
+  return null;
+}
+
 /* ---------- Scroll progress bar ---------- */
 function ScrollProgressBar() {
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, {
+  const native = useNativeScroll();
+  const progress = useMotionValue(0);
+  const scaleX = useSpring(progress, {
     stiffness: 100,
     damping: 30,
     restDelta: 0.001,
   });
 
   return (
-    <motion.div
-      className="fixed top-0 left-0 right-0 h-[2px] origin-left z-[60] bg-[var(--accent)]"
-      style={{ scaleX }}
-    />
+    <>
+      {!native && <ScrollLink to={progress} rest={0} />}
+      <motion.div
+        className={`fixed top-0 left-0 right-0 h-[2px] origin-left z-[60] bg-[var(--accent)] ${native ? "touch-progress" : ""}`}
+        style={{ scaleX }}
+      />
+    </>
   );
 }
 
@@ -2063,12 +2094,12 @@ function ProjectArt({ project, className = "" }: { project: Project; className?:
 function FeaturedMockup({ project }: { project: Project }) {
   const ref = useRef<HTMLDivElement>(null);
   const fine = useFinePointer();
+  const native = useNativeScroll();
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
   // No cursor on touch screens: the mockup swings through its tilt as it scrolls past instead.
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
-  useMotionValueEvent(scrollYProgress, "change", (p) => {
-    if (fine) return;
+  const passing = useMotionValue(0.5);
+  useMotionValueEvent(passing, "change", (p) => {
     mx.set((p - 0.5) * 0.9);
     my.set((0.5 - p) * 0.6);
   });
@@ -2091,8 +2122,9 @@ function FeaturedMockup({ project }: { project: Project }) {
         my.set(0);
       }}
     >
+      {!fine && !native && <ScrollLink target={ref} offset={["start end", "end start"]} to={passing} rest={0.5} />}
       <motion.div
-        className="relative w-[92%] md:w-[88%]"
+        className={`relative w-[92%] md:w-[88%] ${native ? "touch-swing" : ""}`}
         style={{ rotateX, rotateY, rotateZ: -2, transformStyle: "preserve-3d" }}
         initial={{ opacity: 0, y: 60, rotateX: 30 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -2182,8 +2214,9 @@ function FeaturedProject({ project, index = 0 }: { project: Project; index?: num
   const ref = useRef<HTMLElement>(null);
   const reduce = useReducedMotion();
   // Tied straight to the scroll: a spring in between made the cards trail behind the page.
-  const { scrollYProgress: enter } = useScroll({ target: ref, offset: ["start end", "start 0.6"] });
-  const { scrollYProgress: exit } = useScroll({ target: ref, offset: ["end 0.55", "end start"] });
+  const native = useNativeScroll();
+  const enter = useMotionValue(1);
+  const exit = useMotionValue(0);
   const rotateX = useTransform([enter, exit], ([a, b]: number[]) => 22 * (1 - a) + 14 * b);
   const scale = useTransform([enter, exit], ([a, b]: number[]) => 0.88 + 0.12 * a - 0.08 * b);
   const y = useTransform(enter, [0, 1], [90, 0]);
@@ -2192,13 +2225,19 @@ function FeaturedProject({ project, index = 0 }: { project: Project; index?: num
   return (
     <motion.article
       ref={ref}
-      className="relative rounded-[32px] overflow-hidden grid md:grid-cols-[1fr_1.15fr] gap-6 md:gap-4 p-7 pb-16 md:p-12"
+      className={`${native ? "touch-rise" : ""} relative rounded-[32px] overflow-hidden grid md:grid-cols-[1fr_1.15fr] gap-6 md:gap-4 p-7 pb-16 md:p-12`}
       style={{
         backgroundColor: bg,
         color: fg,
         ...(reduce ? {} : { rotateX, scale, y, opacity, transformPerspective: 1600 }),
       }}
     >
+      {!native && !reduce && (
+        <>
+          <ScrollLink target={ref} offset={["start end", "start 0.6"]} to={enter} />
+          <ScrollLink target={ref} offset={["end 0.55", "end start"]} to={exit} rest={0} />
+        </>
+      )}
       <span
         aria-hidden
         className="pointer-events-none absolute -right-10 -bottom-24 text-[16rem] md:text-[22rem] leading-none italic opacity-[0.07] select-none"
@@ -2288,19 +2327,22 @@ function IndexRow({
 }) {
   const ref = useRef<HTMLLIElement>(null);
   const reduce = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.7"] });
-  const p = useSpring(scrollYProgress, { stiffness: 140, damping: 26, mass: 0.4 });
+  const native = useNativeScroll();
+  const progress = useMotionValue(1);
+  const p = useSpring(progress, { stiffness: 140, damping: 26, mass: 0.4 });
   const rotateX = useTransform(p, [0, 1], [-80, 0]);
   const opacity = useTransform(p, [0, 0.45], [0, 1]);
   return (
     <motion.li
       ref={ref}
       onMouseEnter={onMouseEnter}
+      className={native ? "touch-hinge" : undefined}
       style={{
         ["--row-fg" as never]: rowFg,
         ...(reduce ? {} : { rotateX, opacity, transformOrigin: "50% 0%" }),
       }}
     >
+      {!native && !reduce && <ScrollLink target={ref} offset={["start end", "start 0.7"]} to={progress} />}
       {children}
     </motion.li>
   );
@@ -3088,21 +3130,25 @@ function CountUp({ value }: { value: string }) {
 /* ---------- Section content that swings up from a 3D tilt as it scrolls into view ---------- */
 function SectionRise({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.35"] });
-  const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 30, mass: 0.4 });
+  const native = useNativeScroll();
+  const raw = useMotionValue(1);
+  const progress = useSpring(raw, { stiffness: 120, damping: 30, mass: 0.4 });
   const rotateX = useTransform(progress, [0, 1], [16, 0]);
   const scale = useTransform(progress, [0, 1], [0.92, 1]);
   const y = useTransform(progress, [0, 1], [110, 0]);
   const opacity = useTransform(progress, [0, 0.6], [0.25, 1]);
 
   return (
-    <motion.div
-      ref={ref}
-      className={className}
-      style={{ rotateX, scale, y, opacity, transformPerspective: 1600, transformOrigin: "50% 0%" }}
-    >
-      {children}
-    </motion.div>
+    <>
+      {!native && <ScrollLink target={ref} offset={["start end", "start 0.35"]} to={raw} />}
+      <motion.div
+        ref={ref}
+        className={`${className} ${native ? "touch-section" : ""}`}
+        style={{ rotateX, scale, y, opacity, transformPerspective: 1600, transformOrigin: "50% 0%" }}
+      >
+        {children}
+      </motion.div>
+    </>
   );
 }
 
@@ -3446,7 +3492,7 @@ export default function Home() {
           <nav
             className={`flex items-center justify-between gap-4 rounded-full border pl-5 md:pl-6 pr-2 py-2 transition-[background-color,border-color,box-shadow] duration-500 ${
               scrolled || isOpen
-                ? "bg-[var(--nav-bg)] border-[var(--border)] backdrop-blur-xl shadow-[0_14px_40px_-22px_rgba(0,0,0,0.55)]"
+                ? "bg-[var(--nav-bg)] border-[var(--border)] nav-glass backdrop-blur-xl shadow-[0_14px_40px_-22px_rgba(0,0,0,0.55)]"
                 : "bg-transparent border-transparent"
             }`}
           >
@@ -3536,7 +3582,7 @@ export default function Home() {
                 exit={{ opacity: 0, y: -12, scale: 0.98 }}
                 transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                 style={{ transformOrigin: "top" }}
-                className="md:hidden absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-[28px] border border-[var(--border)] bg-[var(--nav-bg)] backdrop-blur-xl shadow-[0_24px_60px_-24px_rgba(0,0,0,0.6)] px-6 py-3"
+                className="md:hidden absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-[28px] border border-[var(--border)] bg-[var(--nav-bg)] nav-glass backdrop-blur-xl shadow-[0_24px_60px_-24px_rgba(0,0,0,0.6)] px-6 py-3"
               >
                 {sectionIds.map((id, i) => (
                   <motion.a
@@ -3569,7 +3615,7 @@ export default function Home() {
       {/* Intro */}
       <section
         id="me"
-        className="sec sec-me min-h-screen flex flex-col justify-center px-6 pt-32 pb-48 sm:pb-60 lg:pb-64 overflow-hidden"
+        className="sec sec-me [content-visibility:auto] [contain-intrinsic-size:auto_100vh] min-h-screen flex flex-col justify-center px-6 pt-32 pb-48 sm:pb-60 lg:pb-64 overflow-hidden"
       >
         <HeroSun />
         <HeroMountains mx={heroMx} nextBg="var(--bg-skills)" />
@@ -3839,7 +3885,7 @@ export default function Home() {
       {/* Contact */}
       <section
         id="contact"
-        className="sec sec-contact pt-16 md:pt-20 pb-40 md:pb-52 px-6 overflow-hidden"
+        className="sec sec-contact pt-16 md:pt-20 pb-40 md:pb-52 px-6 overflow-clip"
       >
         <ShapeDivider variant="mountains" fill="var(--bg-footer)" />
         <ContactMarquee />

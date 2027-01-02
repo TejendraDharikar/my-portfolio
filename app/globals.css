@@ -286,6 +286,94 @@ body {
   }
 }
 
+/* ---------- Scroll-linked motion on touch screens ----------
+   Same poses as the JavaScript versions in page.tsx, run by the browser in step with the scroll.
+   Only used when useNativeScroll() says the browser supports it. */
+@keyframes touch-rise {
+  from {
+    transform: perspective(1600px) translateY(90px) scale(0.88) rotateX(22deg);
+    opacity: 0.2;
+  }
+  to {
+    transform: perspective(1600px) translateY(0) scale(1) rotateX(0deg);
+    opacity: 1;
+  }
+}
+@keyframes touch-swing {
+  from {
+    transform: rotateX(-6deg) rotateY(-12.8deg) rotateZ(-2deg);
+  }
+  to {
+    transform: rotateX(6deg) rotateY(8.8deg) rotateZ(-2deg);
+  }
+}
+@keyframes touch-hinge {
+  from {
+    transform: rotateX(-80deg);
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    transform: rotateX(0deg);
+    opacity: 1;
+  }
+}
+@keyframes touch-section {
+  from {
+    transform: perspective(1600px) translateY(110px) scale(0.92) rotateX(16deg);
+    opacity: 0.25;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: perspective(1600px) translateY(0) scale(1) rotateX(0deg);
+    opacity: 1;
+  }
+}
+@keyframes touch-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.touch-rise {
+  view-timeline: --card block;
+  animation: touch-rise linear both;
+  animation-timeline: --card;
+  animation-range: cover 0% cover 40vh;
+}
+/* Follows the card's timeline: the card clips its overflow, so view() here would track the card, not the page. */
+.touch-swing {
+  animation: touch-swing linear both;
+  animation-timeline: --card;
+}
+.touch-hinge {
+  animation: touch-hinge linear both;
+  animation-timeline: view();
+  animation-range: cover 0% cover 30vh;
+}
+.touch-section {
+  animation: touch-section linear both;
+  animation-timeline: view();
+  animation-range: cover 0% cover 65vh;
+}
+.touch-progress {
+  animation: touch-progress linear both;
+  animation-timeline: scroll(root);
+}
+/* Blurring what's behind the menu bar is costly on phones, and hardly shows through it. */
+@media not all and (pointer: fine) {
+  .nav-glass {
+    backdrop-filter: none;
+    background-color: color-mix(in srgb, var(--nav-bg), var(--bg) 60%);
+  }
+}
+
 /* Contact band: cool cream-tinted secondary text for the indigo background */
 [data-theme] .sec-contact {
   --text-secondary: rgba(236, 232, 245, 0.86);
