@@ -3185,7 +3185,7 @@ const experience: {
   {
     role: "Fullstack Developer",
     org: "SkillPrompt",
-    type: "Full-time",
+    type: "Part-time",
     icon: FiBriefcase,
     project: "Project",
     tint: "accent",
@@ -3193,7 +3193,7 @@ const experience: {
     projectLinkText: "yourOSHC",
     period: "Jun 2026 – Present",
     year: "Now",
-    short: "Full-time · SkillPrompt",
+    short: "Part-time · SkillPrompt",
     points: [
       "Built and maintained REST APIs using Express.js and Prisma ORM",
       "Developed new frontend pages and features with Next.js and TypeScript",
@@ -3352,7 +3352,7 @@ const projects: {
 const stats: { label: string; value: string }[] = [
   { label: "Projects shipped", value: String(projects.length) },
   { label: "Production client site", value: "1" },
-  { label: "Promoted to full-time", value: "Jun 2026" },
+  { label: "Hired after internship", value: "Jun 2026" },
   { label: "CSIT, Pokhara University", value: "2027" },
 ];
 
